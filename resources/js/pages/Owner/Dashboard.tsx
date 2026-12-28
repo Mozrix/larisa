@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import type { ResolvedComponent } from '@inertiajs/react';
 
 import OwnerLayout from '@/app/layouts/OwnerLayout';
-import type { FinanceReport, Order, RawMaterial } from '@/shared/lib/types';
+import type { FinanceReport, Order, PageProps, RawMaterial } from '@/shared/lib/types';
 import { channelLabel, formatClock, formatDay, formatDecimalRupiah } from '@/shared/lib/format';
 
 type DayBar = {
@@ -23,9 +23,9 @@ type Props = {
 const channelBarClass: Record<string, string> = {
     DINE_IN: 'bg-primary-container',
     TAKEAWAY: 'bg-primary-fixed-dim',
-    GOFOOD: 'bg-secondary',
-    GRABFOOD: 'bg-secondary',
-    SHOPEEFOOD: 'bg-secondary',
+    GOFOOD: 'bg-secondary-fixed',
+    GRABFOOD: 'bg-secondary-fixed',
+    SHOPEEFOOD: 'bg-secondary-fixed',
 };
 
 const PLOT_HEIGHT = 212;
@@ -76,6 +76,7 @@ function barHeight(value: number, max: number): number {
 }
 
 const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
+    const plan = usePage<PageProps>().props.auth?.plan;
     const summary = finance.summary;
     const dailyByDate = new Map(finance.daily.map((day) => [day.date, day]));
     const week: DayBar[] = Array.from({ length: 7 }, (_, index) => {
@@ -106,53 +107,53 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
             {/* Row 1: 4 KPI Summary Cards */}
             <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
                 {/* Card 1: Hero Card */}
-                <div className="bg-primary-container text-on-primary rounded-card p-5 border border-primary shadow-sm flex flex-col justify-between h-full">
+                <div className="bg-primary text-on-primary rounded-card p-5 border border-primary shadow-sm flex flex-col justify-between h-full">
                     <div className="flex items-start justify-between gap-2 min-h-8">
-                        <span className="min-w-0 font-label-md text-label-md text-primary-fixed-dim">
-                            Laba Bersih Riil ({summary?.order_count ?? 0} pesanan)
-                        </span>
-                        <span className="px-2 py-0.5 rounded-xl bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm shrink-0">
+                        <span className="min-w-0 font-label-md text-label-md text-primary-fixed-dim">Laba bersih</span>
+                        <span className="px-2 py-0.5 rounded-lg bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm shrink-0">
                             {Number(summary?.gross_sales ?? 0) > 0
-                                ? `${Math.round((Number(summary?.net_profit ?? 0) / Number(summary?.gross_sales ?? 1)) * 100)}% Margin`
-                                : '0% Margin'}
+                                ? `Margin ${Math.round((Number(summary?.net_profit ?? 0) / Number(summary?.gross_sales ?? 1)) * 100)}%`
+                                : '—'}
                         </span>
                     </div>
                     <div className="my-3 font-headline-lg text-headline-lg text-on-primary tabular-nums">
                         {formatDecimalRupiah(summary?.net_profit)}
                     </div>
                     <div className="font-body-sm text-body-sm text-on-primary-container">
-                        Bersih setelah komisi ojol, HPP, &amp; PPh
+                        Setelah komisi, HPP, dan PPh
                     </div>
                 </div>
                 {/* Cards 2-4 */}
                 <div className="bg-surface-container-lowest rounded-card p-5 border border-outline-variant shadow-sm flex flex-col justify-between h-full">
                     <div className="flex items-center justify-between gap-2 min-h-8">
-                        <span className="min-w-0 font-label-md text-label-md text-on-surface-variant">
-                            Omzet Kotor Gabungan
-                        </span>
+                        <span className="min-w-0 font-label-md text-label-md text-on-surface-variant">Omzet</span>
                         <span className="material-symbols-outlined text-on-surface-variant shrink-0">payments</span>
                     </div>
                     <div className="my-3 font-headline-lg text-headline-lg text-on-surface tabular-nums">
                         {formatDecimalRupiah(summary?.gross_sales)}
                     </div>
-                    <div className="font-body-sm text-body-sm text-on-surface-variant">Seluruh kanal penjualan</div>
+                    <div className="font-body-sm text-body-sm text-on-surface-variant">
+                        {summary?.order_count ?? 0} pesanan di semua kanal
+                    </div>
                 </div>
                 <div className="bg-surface-container-lowest rounded-card p-5 border border-outline-variant shadow-sm flex flex-col justify-between h-full">
                     <div className="flex items-center justify-between gap-2 min-h-8">
                         <span className="min-w-0 font-label-md text-label-md text-on-surface-variant">
-                            Modal Bahan Terpakai (HPP)
+                            Harga pokok penjualan
                         </span>
                         <span className="material-symbols-outlined text-on-surface-variant shrink-0">receipt_long</span>
                     </div>
                     <div className="my-3 font-headline-lg text-headline-lg text-on-surface tabular-nums">
                         {formatDecimalRupiah(summary?.cogs)}
                     </div>
-                    <div className="font-body-sm text-body-sm text-on-surface-variant">Otomatis dari takaran resep</div>
+                    <div className="font-body-sm text-body-sm text-on-surface-variant">
+                        Biaya bahan untuk menu terjual
+                    </div>
                 </div>
                 <div className="bg-surface-container-lowest rounded-card p-5 border border-outline-variant shadow-sm flex flex-col justify-between h-full">
                     <div className="flex items-center justify-between gap-2 min-h-8">
                         <span className="min-w-0 font-label-md text-label-md text-on-surface-variant">
-                            Potongan Komisi &amp; Promo Ojol
+                            Komisi aplikasi
                         </span>
                         <span className="material-symbols-outlined text-secondary shrink-0">delivery_dining</span>
                     </div>
@@ -160,7 +161,7 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                         {formatDecimalRupiah(summary?.platform_commission)}
                     </div>
                     <div className="font-body-sm text-body-sm text-secondary font-medium">
-                        Subsidi promo ojol terpisah
+                        Tidak termasuk subsidi promo
                     </div>
                 </div>
             </section>
@@ -171,19 +172,17 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                         <div>
                             <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                                Tren Omzet vs. Laba Bersih (7 Hari Terakhir)
+                                Omzet dan laba 7 hari terakhir
                             </h2>
                             <div className="flex items-center gap-4 mt-1.5">
                                 <div className="flex items-center gap-1.5">
-                                    <span className="w-2.5 h-2.5 rounded-sm bg-secondary inline-block"></span>
-                                    <span className="font-label-md text-label-md text-on-surface-variant">
-                                        Omzet Kotor
-                                    </span>
+                                    <span className="w-2.5 h-2.5 rounded-sm bg-secondary-fixed inline-block"></span>
+                                    <span className="font-label-md text-label-md text-on-surface-variant">Omzet</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="w-2.5 h-2.5 rounded-sm bg-primary-container inline-block"></span>
                                     <span className="font-label-md text-label-md text-on-surface-variant">
-                                        Laba Bersih
+                                        Laba bersih
                                     </span>
                                 </div>
                             </div>
@@ -192,13 +191,13 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                             className="font-label-lg text-label-lg text-primary-container hover:underline inline-flex items-center gap-1"
                             href="/keuangan"
                         >
-                            Lihat Detail Keuangan
+                            Lihat laporan
                             <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
                                 arrow_forward
                             </span>
                         </Link>
                     </div>
-                    {/* Dual-Series Chart: Omzet Kotor vs Laba Bersih */}
+                    {/* Dual-Series Chart: Omzet vs Laba bersih */}
                     <div className="w-full h-[260px] pt-2">
                         <div className="flex h-full min-w-0 gap-2 sm:gap-3">
                             <div className="relative h-[212px] w-11 shrink-0 sm:w-14">
@@ -241,25 +240,25 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                                                         Omzet: {formatDecimalRupiah(day.gross)}
                                                     </span>
                                                     <span className="font-label-md text-label-md tabular-nums">
-                                                        Laba Bersih: {formatDecimalRupiah(day.net)}
+                                                        Laba bersih: {formatDecimalRupiah(day.net)}
                                                     </span>
                                                 </div>
                                                 <div
-                                                    className="w-2.5 bg-secondary rounded-t-md transition-opacity group-hover:opacity-85 sm:w-3.5"
+                                                    className="w-2.5 bg-secondary-fixed rounded-t-md transition-opacity group-hover:opacity-85 sm:w-3.5"
                                                     style={{ height: `${barHeight(day.gross, yMax)}px` }}
-                                                    title={`Omzet Kotor ${day.label}: ${formatDecimalRupiah(day.gross)}`}
+                                                    title={`Omzet ${day.label}: ${formatDecimalRupiah(day.gross)}`}
                                                 ></div>
                                                 <div
                                                     className="w-2.5 bg-primary-container rounded-t-md transition-opacity group-hover:opacity-85 sm:w-3.5"
                                                     style={{ height: `${barHeight(day.net, yMax)}px` }}
-                                                    title={`Laba Bersih ${day.label}: ${formatDecimalRupiah(day.net)}`}
+                                                    title={`Laba bersih ${day.label}: ${formatDecimalRupiah(day.net)}`}
                                                 ></div>
                                             </div>
                                         ))}
                                     </div>
                                     {!hasSales && (
                                         <p className="absolute inset-0 flex items-center justify-center font-body-sm text-body-sm text-on-surface-variant">
-                                            Belum ada transaksi pada periode ini.
+                                            Belum ada penjualan dalam 7 hari terakhir.
                                         </p>
                                     )}
                                 </div>
@@ -285,15 +284,15 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                 <div className="lg:col-span-4 bg-surface-container-lowest rounded-card p-5 border border-outline-variant shadow-sm flex flex-col justify-between h-full">
                     <div className="flex min-h-0 flex-1 flex-col">
                         <div className="flex items-center justify-between gap-2 mb-4">
-                            <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                                Peringatan Stok Bahan Kritis
-                            </h2>
-                            <span className="material-symbols-outlined text-tertiary-container">warning</span>
+                            <h2 className="font-headline-sm text-headline-sm text-on-surface">Stok menipis</h2>
+                            <span className="material-symbols-outlined text-tertiary-container">
+                                {alerts.length ? 'warning' : 'inventory_2'}
+                            </span>
                         </div>
                         {alerts.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center py-6">
                                 <p className="text-center font-body-sm text-body-sm text-on-surface-variant">
-                                    Semua stok bahan berada di atas ambang batas.
+                                    Tidak ada peringatan stok.
                                 </p>
                             </div>
                         ) : (
@@ -317,7 +316,7 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                                             className="px-3 py-1.5 rounded-xl border border-secondary text-secondary hover:bg-secondary-fixed/40 font-label-lg text-label-lg transition-colors shrink-0"
                                             href="/gudang"
                                         >
-                                            Restock
+                                            Tambah stok
                                         </Link>
                                     </div>
                                 ))}
@@ -325,9 +324,14 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                         )}
                     </div>
                     <div className="pt-4 mt-4 border-t border-outline-variant/60">
-                        <span className="font-label-lg text-label-lg text-on-surface-variant inline-flex items-center gap-1">
-                            Kelola persediaan bahan baku di menu Gudang Bahan Baku
-                        </span>
+                        {plan?.manage_stock && (
+                            <Link
+                                className="text-sm font-semibold text-primary-container hover:underline"
+                                href="/gudang"
+                            >
+                                Lihat bahan baku
+                            </Link>
+                        )}
                     </div>
                 </div>
             </section>
@@ -336,13 +340,13 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                 {/* Left: Channel Performance */}
                 <div className="lg:col-span-8 bg-surface-container-lowest rounded-card p-5 border border-outline-variant shadow-sm flex flex-col h-full">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                        <h2 className="font-headline-sm text-headline-sm text-on-surface">Kinerja Kanal Penjualan</h2>
-                        <span className="font-label-md text-label-md text-on-surface-variant">Berdasarkan Omzet</span>
+                        <h2 className="font-headline-sm text-headline-sm text-on-surface">Penjualan per kanal</h2>
+                        <span className="font-label-md text-label-md text-on-surface-variant">30 hari terakhir</span>
                     </div>
                     {channels.length === 0 ? (
                         <div className="flex flex-1 items-center justify-center py-6">
                             <p className="text-center font-body-sm text-body-sm text-on-surface-variant">
-                                Belum ada penjualan tercatat.
+                                Belum ada penjualan dalam 30 hari terakhir.
                             </p>
                         </div>
                     ) : (
@@ -354,7 +358,7 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                                             {channelLabel(channel.channel)} — {channel.orders} pesanan
                                         </span>
                                         <span className="shrink-0 font-semibold text-primary-container tabular-nums">
-                                            Laba {formatDecimalRupiah(channel.net_profit)}
+                                            Laba bersih {formatDecimalRupiah(channel.net_profit)}
                                         </span>
                                     </div>
                                     <div className="w-full h-2 bg-surface-container-low rounded-full overflow-hidden">
@@ -373,18 +377,20 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
                 {/* Right: Recent Transaction Activity */}
                 <div className="lg:col-span-4 bg-surface-container-lowest rounded-card p-5 border border-outline-variant shadow-sm flex flex-col h-full">
                     <div className="flex items-center justify-between gap-2 mb-4">
-                        <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                            Aktivitas Transaksi Terbaru
-                        </h2>
-                        <span className="inline-flex items-center gap-1.5 font-label-md text-label-md text-primary-container">
-                            <span className="w-2 h-2 rounded-full bg-primary-container"></span>
-                            Live
-                        </span>
+                        <h2 className="font-headline-sm text-headline-sm text-on-surface">Transaksi terbaru</h2>
+                        {plan?.view_finance && (
+                            <Link
+                                href="/riwayat"
+                                className="text-sm font-semibold text-primary-container hover:underline"
+                            >
+                                Lihat riwayat
+                            </Link>
+                        )}
                     </div>
                     {orders.length === 0 ? (
                         <div className="flex flex-1 items-center justify-center py-6">
                             <p className="text-center font-body-sm text-body-sm text-on-surface-variant">
-                                Belum ada transaksi.
+                                Pesanan pertama akan muncul di sini.
                             </p>
                         </div>
                     ) : (
@@ -420,6 +426,6 @@ const Dashboard: ResolvedComponent = ({ finance, alerts, orders }: Props) => {
     );
 };
 
-Dashboard.layout = (page: ReactNode) => <OwnerLayout>{page}</OwnerLayout>;
+Dashboard.layout = (page: ReactNode) => <OwnerLayout title="Ringkasan 30 hari terakhir">{page}</OwnerLayout>;
 
 export default Dashboard;

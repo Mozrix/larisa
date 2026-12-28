@@ -14,6 +14,7 @@ export type ProductFormValues = {
 };
 
 type ProductFormModalProps = {
+    estimate?: { cost: number; price: number };
     product: ProductStock | null;
     saving: boolean;
     error: string | null;
@@ -29,6 +30,7 @@ function moneyInput(value: string | null | undefined): string {
 }
 
 export default function ProductFormModal({
+    estimate,
     product,
     saving,
     error,
@@ -39,8 +41,8 @@ export default function ProductFormModal({
     const editing = product !== null;
     const [name, setName] = useState(product?.name ?? '');
     const [category, setCategory] = useState(product?.category ?? 'Kopi');
-    const [price, setPrice] = useState(moneyInput(product?.selling_price));
-    const [hpp, setHpp] = useState(moneyInput(product?.hpp_amount));
+    const [price, setPrice] = useState(moneyInput(product?.selling_price ?? estimate?.price.toString()));
+    const [hpp, setHpp] = useState(moneyInput(product?.hpp_amount ?? estimate?.cost.toString()));
     const [image, setImage] = useState(product?.image_url ?? '');
     const [imageError, setImageError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);

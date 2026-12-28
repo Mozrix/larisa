@@ -73,22 +73,27 @@ export function clearTerminalToken(): void {
     window.localStorage.removeItem(terminalKey);
 }
 
-// consumeTokenFromURL moves a token shared through ?terminal= into storage and
-// strips it from the address bar so history, Referer, and screenshots keep none.
+// consumeTokenFromURL moves a token shared through #terminal= into storage and
+// strips it from the address bar. The fragment never reaches the server, so
+// proxy access logs and Referer headers keep none of the secret.
 export function consumeTokenFromURL(): string | null {
     if (typeof window === 'undefined') {
         return null;
     }
 
     const url = new URL(window.location.href);
-    const token = url.searchParams.get('terminal');
+    const fragment = url.hash.startsWith('#') ? url.hash.slice(1) : url.hash;
+    const params = new URLSearchParams(fragment);
+    const token = params.get('terminal');
 
     if (token === null || token === '') {
         return null;
     }
 
     storeTerminalToken(token);
-    url.searchParams.delete('terminal');
+    params.delete('terminal');
+    const rest = params.toString();
+    url.hash = rest === '' ? '' : `#${rest}`;
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 
     return token;

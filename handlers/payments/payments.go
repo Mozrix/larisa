@@ -30,7 +30,7 @@ type storeForm struct {
 
 func (f *storeForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Amount, rule.Required, rule.Min(1)),
+		rule.Field(&f.Amount, rule.Required, rule.Min(1), rule.Max(9999999000)),
 	)
 }
 
@@ -83,7 +83,7 @@ func StoreQRIS(r *web.Request) *web.Response {
 
 	intent, err := actions.OpenIntent(r, tenant.ID, form.Amount)
 	if err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	return api.Created(map[string]any{"intent": intent})
@@ -175,10 +175,16 @@ func OpenIntentPage(r *web.Request) *web.Response {
 	}
 
 	intent, err := actions.OpenIntentForOrder(r, tenant.ID, draft.Order.ID, draft.BaseTotal)
-	if errors.Is(err, actions.ErrPaymentConfigMissing) {
-		return web.Invalid("items", err.Error())
-	}
 	if err != nil {
+		// A draft whose charge failed to open must not linger as an orphan:
+		// cancelling it keeps the counter free of orders that can never settle.
+		if _, voidErr := actions.Void(r, tenant.ID, draft.Order.ID); voidErr != nil {
+			r.Report(voidErr)
+		}
+		if errors.Is(err, actions.ErrPaymentConfigMissing) {
+			return web.Invalid("items", err.Error())
+		}
+
 		return web.Fail(err)
 	}
 

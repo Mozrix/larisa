@@ -64,6 +64,12 @@ func (Authenticate) Handle(r *web.Request, next web.Next) *web.Response {
 		return api.Unauthorized("Sesi tidak valid atau sudah berakhir.")
 	}
 
+	// An account that never verified its email holds no API session; cashiers
+	// carry no email and enter through the terminal PIN instead.
+	if user.EmailVerifiedAt == nil && user.Role != models.RoleCashier {
+		return api.Unauthorized("Email belum diverifikasi. Selesaikan verifikasi OTP terlebih dahulu.")
+	}
+
 	// A token minted with a session id is refused the moment the admin console
 	// force-logs that session out, or the session row expires.
 	if claims.Session != uuid.Nil() {
@@ -98,6 +104,27 @@ func SessionID(ctx context.Context) uuid.UUID {
 	id, _ := ctx.Value(sessionKey{}).(uuid.UUID)
 
 	return id
+}
+
+// RequireVerified keeps an account whose email is still unverified out of the
+// back-office, even if a session cookie somehow exists. The account is signed
+// out and sent to the verify page, where a pending challenge can finish.
+type RequireVerified struct{}
+
+func (RequireVerified) Handle(r *web.Request, next web.Next) *web.Response {
+	user := models.CurrentUser(r)
+	if user == nil {
+		return web.Fail(auth.ErrUnauthenticated)
+	}
+	if user.EmailVerifiedAt == nil && user.Role != models.RoleCashier {
+		if err := auth.Logout(r); err != nil {
+			return web.Fail(err)
+		}
+
+		return web.Redirect("/verify-otp")
+	}
+
+	return next(r)
 }
 
 // RequireTier forbids callers whose effective plan is below Min. A super admin
@@ -147,6 +174,29 @@ func roleForbidden(role models.Role) string {
 	}
 
 	return "Hanya Pemilik Usaha yang dapat mengakses fitur ini."
+}
+
+// Roles forbids callers holding none of Names; a super admin passes everywhere.
+// It gates the few actions both the owner and the cashier of a tenant may take.
+type Roles struct {
+	Names []models.Role
+}
+
+func (m Roles) Handle(r *web.Request, next web.Next) *web.Response {
+	user := models.CurrentUser(r)
+	if user == nil || !user.Allows(m.Names...) {
+		return web.Abortf(http.StatusForbidden, "%s", rolesForbidden(m.Names))
+	}
+
+	return next(r)
+}
+
+func rolesForbidden(roles []models.Role) string {
+	if len(roles) == 1 {
+		return roleForbidden(roles[0])
+	}
+
+	return "Hanya Pemilik Usaha atau Kasir yang dapat mengakses fitur ini."
 }
 
 type planRequired struct {

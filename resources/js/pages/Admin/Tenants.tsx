@@ -15,11 +15,7 @@ export default function AdminTenants({ tenants, filters }: Props) {
     const [managed, setManaged] = useState<AdminTenant | null>(null);
 
     return (
-        <AdminLayout
-            active="tenants"
-            title="Data UMKM & Paket"
-            subtitle="Cari tenant, ubah paket langganan, atau tangguhkan akses toko."
-        >
+        <AdminLayout active="tenants" title="Toko dan langganan" subtitle="Kelola paket dan akses setiap toko.">
             <TenantFilterBar filters={filters} />
             <TenantTable tenants={tenants} onManage={setManaged} />
             {managed !== null && (

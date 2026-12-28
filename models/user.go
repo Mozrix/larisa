@@ -40,6 +40,7 @@ type User struct {
 	PINLockedUntil  *time.Time `json:"-"`
 	Role            Role       `json:"role" db:",default"`
 	IsActive        bool       `json:"is_active" db:",default"`
+	EmailVerifiedAt *time.Time `json:"email_verified_at"`
 	RememberToken   *string    `json:"-"`
 	CreatedAt       time.Time  `json:"created_at" db:",default"`
 

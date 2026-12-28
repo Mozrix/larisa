@@ -10,29 +10,27 @@ type TenantTableProps = {
 export default function TenantTable({ tenants, onManage }: TenantTableProps) {
     return (
         <section className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-outline-variant bg-surface-container-low flex items-center justify-between gap-3">
-                <h2 className="font-title-md text-title-md text-on-surface">Daftar Tenant Platform</h2>
-                <span className="font-label-md text-label-md text-on-surface-variant">
-                    {tenants.length} tenant ditampilkan
-                </span>
+            <div className="px-6 py-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-title-md text-title-md text-on-surface">Daftar toko</h2>
+                <span className="font-label-md text-label-md text-on-surface-variant">{tenants.length} toko</span>
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="bg-surface-container-low border-b border-outline-variant">
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
-                                Toko &amp; Owner
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
+                                Toko dan pemilik
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
                                 Paket
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
                                 Status
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
                                 Bergabung
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase text-right">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold text-right">
                                 Aksi
                             </th>
                         </tr>
@@ -45,7 +43,7 @@ export default function TenantTable({ tenants, onManage }: TenantTableProps) {
                                         {tenant.business_name}
                                     </div>
                                     <div className="font-label-sm text-label-sm text-on-surface-variant">
-                                        {tenant.owner_name ?? 'Tanpa owner'}
+                                        {tenant.owner_name ?? 'Pemilik belum terdaftar'}
                                     </div>
                                 </td>
                                 <td className="py-4 px-6">
@@ -58,24 +56,26 @@ export default function TenantTable({ tenants, onManage }: TenantTableProps) {
                                     {formatDate(tenant.created_at)}
                                 </td>
                                 <td className="py-4 px-6 text-right">
-                                    <button
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low active:scale-95 transition-all"
-                                        type="button"
-                                        onClick={() => onManage(tenant)}
-                                    >
-                                        <span className="material-symbols-outlined text-[16px]">tune</span>
-                                        Kelola
-                                    </button>
+                                    <div className="inline-flex items-center gap-1.5">
+                                        <button
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low active:scale-95 transition-all"
+                                            type="button"
+                                            onClick={() => onManage(tenant)}
+                                        >
+                                            <span className="material-symbols-outlined text-[16px]">tune</span>
+                                            Kelola
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         ))}
                         {tenants.length === 0 && (
                             <tr>
                                 <td
-                                    className="py-8 px-6 text-center font-body-sm text-body-sm text-on-surface-variant"
+                                    className="py-10 px-6 text-center font-body-sm text-body-sm text-on-surface-variant"
                                     colSpan={5}
                                 >
-                                    Tidak ada tenant yang cocok dengan filter.
+                                    Tidak ada toko yang cocok. Coba ubah pencarian atau filter.
                                 </td>
                             </tr>
                         )}

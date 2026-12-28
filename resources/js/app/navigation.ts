@@ -98,10 +98,10 @@ export type AdminNavItem = {
 };
 
 export const adminNav: AdminNavItem[] = [
-    { key: 'dashboard', icon: 'dashboard', label: 'Ringkasan SaaS', href: '/admin/dashboard' },
-    { key: 'tenants', icon: 'storefront', label: 'Data UMKM & Paket', href: '/admin/tenants' },
-    { key: 'sessions', icon: 'devices', label: 'Sesi Aktif', href: '/admin/sessions' },
-    { key: 'security-logs', icon: 'shield', label: 'Log Keamanan', href: '/admin/security-logs' },
+    { key: 'dashboard', icon: 'dashboard', label: 'Dashboard', href: '/admin/dashboard' },
+    { key: 'tenants', icon: 'storefront', label: 'Toko', href: '/admin/tenants' },
+    { key: 'sessions', icon: 'devices', label: 'Sesi', href: '/admin/sessions' },
+    { key: 'security-logs', icon: 'shield', label: 'Keamanan', href: '/admin/security-logs' },
 ];
 
 // currentRole narrows the signed-in account to the role the owner shell knows.

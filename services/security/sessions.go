@@ -107,6 +107,40 @@ func SessionAlive(ctx context.Context, id uuid.UUID) (bool, error) {
 	return true, nil
 }
 
+// RevokeSession ends one recorded session by id so the token or browser
+// session behind it is refused on its next request. It is idempotent: an
+// already-revoked or unknown id is left alone, so sign-out never fails on it.
+func RevokeSession(ctx context.Context, id uuid.UUID) error {
+	if id == uuid.Nil() {
+		return nil
+	}
+
+	_, err := db.Table("user_sessions").
+		WhereEq("id", id).
+		WhereNull("revoked_at").
+		Update(ctx, db.Values{"revoked_at": date.Now(ctx)})
+	if err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+
+	return nil
+}
+
+// RevokeUserSessions ends every live session a user holds, so the tokens and
+// browser cookies behind them are refused on their next request. Only rows
+// still in use are stamped, which keeps the revocation idempotent.
+func RevokeUserSessions(ctx context.Context, userID uuid.UUID) error {
+	_, err := db.Table("user_sessions").
+		WhereEq("user_id", userID).
+		WhereNull("revoked_at").
+		Update(ctx, db.Values{"revoked_at": date.Now(ctx)})
+	if err != nil {
+		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+
+	return nil
+}
+
 // nullable turns an empty string into a SQL NULL so optional audit columns stay
 // absent instead of storing a blank.
 func nullable(value string) *string {

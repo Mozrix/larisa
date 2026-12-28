@@ -15,6 +15,7 @@ import (
 	"app/handlers/devicepairings"
 	"app/handlers/opnames"
 	"app/handlers/orders"
+	"app/handlers/ordersettlements"
 	"app/handlers/ordervoids"
 	"app/handlers/paymentconfigs"
 	"app/handlers/paymentlisteners"
@@ -64,6 +65,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	secured.Get("/orders/{order}", orders.Show)
 	secured.Post("/orders", orders.Store)
 	secured.Post("/orders/{order}/voids", ordervoids.Store).Middleware(owner, pro)
+	secured.Post("/orders/{order}/settlements", ordersettlements.Store).
+		Middleware(authn.Roles{Names: []models.Role{models.RoleOwner, models.RoleCashier}})
 
 	// QRIS payments at the counter: open a charge, read its status, and settle
 	// it by hand when the listener misses the transfer.
@@ -73,7 +76,8 @@ func API(route *routing.Router, cfg *config.Config) {
 
 	// The owner's Android notification listener posts what it saw here, signed
 	// by the listener token whose hash the shop stored.
-	api.Post("/webhooks/payment-listener", paymentlisteners.Store)
+	api.Post("/webhooks/payment-listener", paymentlisteners.Store).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(60).WithBucket("payment-listener"))
 
 	// Owner settings: the shop's static QRIS sticker and its listener token.
 	secured.Get("/owner/payment-config/qris", paymentconfigs.Show).Middleware(owner)

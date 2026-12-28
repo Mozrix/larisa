@@ -156,12 +156,7 @@ export default function Warehouse({ materials, summary }: Props) {
     }
 
     return (
-        <CashierLayout
-            active="gudang"
-            section="Gudang"
-            title="Stok Bahan Baku"
-            subtitle="Catat stok fisik dan ajukan restock ke Owner."
-        >
+        <CashierLayout active="gudang" title="Gudang">
             <div>
                 <h1 className="font-headline-lg text-headline-lg text-on-surface">Stok Bahan Baku</h1>
                 <p className="font-body-md text-body-md text-on-surface-variant mt-1">

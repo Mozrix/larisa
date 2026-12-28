@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 	"uuid"
 
 	"go.laravel.com/db"
@@ -72,13 +73,68 @@ func dailyTotals(t *testing.T, report financeResponse) (gross, cogs numeric.Deci
 func register(t *testing.T, client *laraveltest.Client, email string) session {
 	t.Helper()
 
-	return client.PostJSON("/api/v1/auth/register", map[string]any{
-		"business_name":         "Kopi Senja",
-		"full_name":             "Pemilik",
+	return registerAccount(t, client, "Kopi Senja", "Pemilik", email)
+}
+
+// registerAccount walks the public API sign-up: the account starts unverified,
+// the fixture marks the address verified, and login opens the session. Sign-up
+// itself never returns a token, so every fixture follows the verified path.
+func registerAccount(t *testing.T, client *laraveltest.Client, businessName, fullName, email string) session {
+	t.Helper()
+
+	verifyAddress(t, client, createUnverifiedAccount(t, client, businessName, fullName, email))
+
+	return loginAPI(t, client, email)
+}
+
+// createUnverifiedAccount submits the API sign-up and returns the created user
+// id; the account owes its OTP and holds no session.
+func createUnverifiedAccount(t *testing.T, client *laraveltest.Client, businessName, fullName, email string) uuid.UUID {
+	t.Helper()
+
+	client.PostJSON("/api/v1/auth/register", map[string]any{
+		"business_name":         businessName,
+		"full_name":             fullName,
 		"email":                 email,
 		"password":              "password123",
 		"password_confirmation": "password123",
-	}).AssertCreated().JSON[envelope[session]]().Data
+	}).AssertStatus(http.StatusAccepted)
+
+	var id uuid.UUID
+	if err := db.SelectOneInto(client.Context(), &id, "select id from users where email = ?", email); err != nil {
+		t.Fatalf("read registered user: %v", err)
+	}
+
+	return id
+}
+
+// createVerifiedAccount registers a verified account without signing it in, for
+// tests that drive the sign-in flow themselves.
+func createVerifiedAccount(t *testing.T, client *laraveltest.Client, businessName, fullName, email string) {
+	t.Helper()
+
+	verifyAddress(t, client, createUnverifiedAccount(t, client, businessName, fullName, email))
+}
+
+// verifyAddress marks a fixture account verified so tests that are not about
+// the OTP gate can sign in and reach the back-office.
+func verifyAddress(t *testing.T, client *laraveltest.Client, userID uuid.UUID) {
+	t.Helper()
+
+	if _, err := db.Table("users").WhereEq("id", userID).
+		Update(client.Context(), db.Values{"email_verified_at": time.Now().UTC()}); err != nil {
+		t.Fatalf("verify fixture user: %v", err)
+	}
+}
+
+// loginAPI signs in through the JSON endpoint and returns the opened session.
+func loginAPI(t *testing.T, client *laraveltest.Client, email string) session {
+	t.Helper()
+
+	return client.PostJSON("/api/v1/auth/login", map[string]any{
+		"email":    email,
+		"password": "password123",
+	}).AssertOK().JSON[envelope[session]]().Data
 }
 
 func createProduct(t *testing.T, client *laraveltest.Client, token, name string, price, hpp int) uuid.UUID {
@@ -118,13 +174,16 @@ func materialStock(t *testing.T, client *laraveltest.Client, token string, id uu
 		AssertOK().JSON[materialResponse]().CurrentStock
 }
 
-func TestRegisterIssuesTokenAndPremiumTrial(t *testing.T) {
+func TestRegisterGivesPremiumTrialAfterVerification(t *testing.T) {
 	client := tests.New(t)
 
-	got := register(t, client, "owner@example.com")
+	got := register(t, client, "mozrixgt@gmail.com")
 
 	if got.Token == "" {
-		t.Fatal("expected a bearer token")
+		t.Fatal("expected a bearer token only after the email is verified")
+	}
+	if got.User.EmailVerifiedAt == nil {
+		t.Fatal("expected the signed-in account to carry its verified stamp")
 	}
 	if got.Tenant.SubscriptionTier != models.TierPremium {
 		t.Fatalf("expected PREMIUM trial, got %q", got.Tenant.SubscriptionTier)

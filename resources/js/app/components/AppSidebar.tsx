@@ -19,60 +19,52 @@ type AppSidebarProps = {
     items: AppSidebarItem[];
     active: string;
     footer?: ReactNode;
+    collapsed: boolean;
+    onToggle: () => void;
 };
-
-// AppSidebar is the shared platform sidebar: brand, active-link rail, and an
-// optional footer. Menus live in navigation config, so one component serves the
-// whole console without copying markup per page.
-export default function AppSidebar({ brand, items, active, footer }: AppSidebarProps) {
+export default function AppSidebar({ brand, items, active, footer, collapsed, onToggle }: AppSidebarProps) {
     return (
-        <aside className="admin-shell fixed left-0 top-0 z-40 h-screen w-[220px] shrink-0 bg-primary-container text-on-primary border-r border-outline-variant flex flex-col justify-between px-4 py-6">
-            <div>
-                <div className="px-2 mb-8">
-                    <div className="flex items-center gap-2.5 mb-2">
-                        <div className="w-8 h-8 rounded-[6px] bg-primary flex items-center justify-center border border-on-primary-fixed-variant">
-                            <span
-                                className="material-symbols-outlined text-primary-fixed"
-                                style={{ fontVariationSettings: "'FILL' 1" }}
-                            >
-                                {brand.icon}
-                            </span>
-                        </div>
-                        <span className="font-headline-md text-headline-md font-bold text-on-primary tracking-tight">
-                            {brand.name}
-                        </span>
+        <aside
+            className={`sidebar-transition fixed top-0 left-0 z-40 h-dvh flex flex-col gap-5 p-4 bg-primary text-on-primary ${collapsed ? 'lg:w-[72px]' : 'lg:w-[230px]'}`}
+        >
+            <div className="flex items-center justify-center gap-2">
+                <div className={`flex min-w-0 flex-1 items-center gap-2 ${collapsed ? 'lg:hidden' : ''}`}>
+                    <span className="grid size-9 place-items-center rounded-lg bg-white/10 text-primary-fixed">
+                        <span className="material-symbols-outlined">{brand.icon}</span>
+                    </span>
+                    <div>
+                        <p className="font-bold tracking-tight">{brand.name}</p>
+                        <p className="text-xs text-primary-fixed">{brand.badge}</p>
                     </div>
-                    {brand.badge !== undefined && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-secondary text-on-secondary font-label-sm text-label-sm">
-                            {brand.badge}
-                        </span>
-                    )}
                 </div>
-                <nav aria-label={`${brand.name} Navigation`} className="space-y-1.5">
-                    {items.map((item) => {
-                        const isActive = item.key === active;
-
-                        return (
-                            <Link
-                                aria-current={isActive ? 'page' : undefined}
-                                className={`flex items-center gap-3 px-3 py-2.5 rounded-[6px] transition-colors duration-150 ${
-                                    isActive
-                                        ? 'bg-primary text-on-primary font-semibold border-l-2 border-secondary-container'
-                                        : 'text-on-primary-container hover:bg-primary hover:text-on-primary'
-                                }`}
-                                href={item.href}
-                                key={item.key}
-                            >
-                                <span className="material-symbols-outlined">{item.icon}</span>
-                                <span className="font-label-md text-label-md">{item.label}</span>
-                            </Link>
-                        );
-                    })}
-                </nav>
+                <button
+                    type="button"
+                    className="hidden lg:grid size-9 place-items-center rounded-lg hover:bg-white/10"
+                    aria-expanded={!collapsed}
+                    aria-label={collapsed ? 'Perluas navigasi' : 'Ringkas navigasi'}
+                    onClick={onToggle}
+                >
+                    <span className="material-symbols-outlined">{collapsed ? 'dock_to_left' : 'dock_to_right'}</span>
+                </button>
             </div>
-            {footer !== undefined && (
-                <div className="pt-4 border-t border-on-primary-fixed-variant/40 px-2">{footer}</div>
-            )}
+            <nav aria-label="Navigasi admin" className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+                {items.map((item) => (
+                    <Link
+                        key={item.key}
+                        href={item.href}
+                        aria-label={item.label}
+                        title={collapsed ? item.label : undefined}
+                        aria-current={item.key === active ? 'page' : undefined}
+                        className={`flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm transition-colors ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${item.key === active ? 'bg-primary-fixed text-on-primary-fixed font-semibold' : 'text-on-primary-container hover:bg-white/10'}`}
+                    >
+                        <span aria-hidden="true" className="material-symbols-outlined">
+                            {item.icon}
+                        </span>
+                        <span className={collapsed ? 'lg:hidden' : ''}>{item.label}</span>
+                    </Link>
+                ))}
+            </nav>
+            <div className="border-t border-white/15 pt-3">{footer}</div>
         </aside>
     );
 }

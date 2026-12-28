@@ -15,7 +15,10 @@ import (
 	"app/actions"
 	"app/handlers/authn"
 	"app/models"
+	"app/support/api"
 )
+
+const maxRestockAmount = 9999999999.99
 
 type Restock struct {
 	Quantity numeric.Decimal `json:"quantity"`
@@ -24,7 +27,7 @@ type Restock struct {
 
 func (f *Restock) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Quantity, rule.Required, rule.Min(0.01)),
+		rule.Field(&f.Quantity, rule.Required, rule.Min(0.01), rule.Max(maxRestockAmount)),
 	)
 }
 
@@ -68,7 +71,7 @@ func restock(r *web.Request) (models.RawMaterial, *web.Response) {
 		return models.RawMaterial{}, web.Abort(http.StatusNotFound)
 	}
 	if err != nil {
-		return models.RawMaterial{}, web.Fail(err)
+		return models.RawMaterial{}, api.Fail(err)
 	}
 
 	return material, nil

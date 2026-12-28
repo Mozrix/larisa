@@ -130,9 +130,13 @@ func Unlock(r *web.Request) *web.Response {
 
 	_, err = actions.AuthenticateCashierPIN(r, tenant.ID, cashier.ID, form.PIN)
 	if err != nil {
+		authn.NotePINRejected(r, cashier.ID.String(), err)
 		var rejected actions.CashierPINRejected
 		var locked actions.CashierLocked
-		if errors.As(err, &rejected) || errors.As(err, &locked) {
+		if errors.As(err, &locked) {
+			return web.Fail(err)
+		}
+		if errors.As(err, &rejected) {
 			return web.Invalid("pin", err.Error())
 		}
 

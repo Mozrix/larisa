@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"strings"
 	"uuid"
 
 	"go.laravel.com/db"
@@ -10,6 +11,10 @@ import (
 
 	"app/models"
 )
+
+// maxFilterLength bounds a free-text filter so a huge term cannot force a slow
+// pattern scan.
+const maxFilterLength = 100
 
 // MaterialFilters narrows the warehouse list by material name.
 type MaterialFilters struct {
@@ -19,8 +24,8 @@ type MaterialFilters struct {
 // Materials lists the tenant's raw materials, newest names last.
 func Materials(ctx context.Context, tenantID uuid.UUID, filters MaterialFilters) ([]models.RawMaterial, error) {
 	query := model.Query[models.RawMaterial]().WhereEq("tenant_id", tenantID)
-	if filters.Q != "" {
-		query = query.WhereLike("name", "%"+filters.Q+"%", false)
+	if term := boundedFilter(filters.Q); term != "" {
+		query = query.WhereLike("name", "%"+escapeLike(term)+"%", false)
 	}
 
 	materials, err := query.OrderBy("name").Get(ctx)
@@ -29,6 +34,24 @@ func Materials(ctx context.Context, tenantID uuid.UUID, filters MaterialFilters)
 	}
 
 	return materials, nil
+}
+
+// boundedFilter trims a user filter and caps it at maxFilterLength bytes on a
+// rune boundary, so services share one limit for their lookup terms.
+func boundedFilter(term string) string {
+	term = strings.TrimSpace(term)
+	if len(term) <= maxFilterLength {
+		return term
+	}
+	cut := 0
+	for i := range term {
+		if i > maxFilterLength {
+			break
+		}
+		cut = i
+	}
+
+	return term[:cut]
 }
 
 // Material reads one tenant raw material, or a not-found error.

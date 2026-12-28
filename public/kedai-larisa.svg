@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 350">
+<rect width="550" height="350" rx="16" fill="#ffdf8a"/>
+<g stroke="#103f34" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#fff9e6" d="M103 96H447V310H103z"/>
+<path fill="#93d7b3" d="M130 126H420V260H130z"/>
+<path d="M275 126V260M130 205H420M51 311H499"/>
+<rect x="93" y="48" width="364" height="61" rx="18" fill="#103f34"/>
+<text x="275" y="89" font-family="Arial,sans-serif" font-weight="bold" font-size="39" fill="white" stroke="none" text-anchor="middle">Larisa</text>
+<path id="awning" fill="#087755" d="M93 103H457L484 149q0 48-46 22-22 26-46 0-24 26-47 0-23 26-47 0-23 26-46 0-24 26-47 0-24 26-47 0-24 26-46 0-46 26-46-22Z"/>
+<g fill="#fff9e6"><path d="M133 103h41l-16 68q-24 26-46 0zM214 103h41l-3 68q-24 26-47 0zM295 103h41l9 68q-23 26-47 0zM376 103h41l21 68q-22 26-46 0z"/></g>
+<path fill="#ffbe42" d="M95 252H455V310H95z"/>
+<rect x="84" y="247" width="382" height="15" rx="6" fill="#fff9e6"/>
+<path fill="#103f34" d="M166 246l-7-46h78l7 46Z"/>
+<circle fill="#ffdf8a" cx="201" cy="222" r="6"/>
+<path fill="#fff" d="M312 218h38q0 28-19 28t-19-28M350 222q21-5 5 13h-9"/>
+<path fill="none" d="M324 210q-7-6 0-13M337 210q-7-6 0-13"/>
+<path fill="#087755" d="M73 265q-65-42-37-53 13-3 30 29-15-81 11-66 12 7 1 65 23-54 36-31 5 14-41 56"/>
+<path fill="#fff9e6" d="M43 259h60l-9 51H52Z"/>
+<path fill="#103f34" d="M407 312l12-77h61l13 77"/>
+<path stroke="white" d="M433 255h33m-35 13h27m-29 13h36"/>
+</g></svg>

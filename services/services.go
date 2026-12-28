@@ -10,10 +10,16 @@ import (
 	"go.laravel.com/config"
 )
 
-type Services struct{}
+type Services struct {
+	// OTPLoginEnabled turns the email OTP challenge on for sign-in too, not just
+	// for a new account's first verification.
+	OTPLoginEnabled bool
+}
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{}
+	return Services{
+		OTPLoginEnabled: env.Bool("OTP_LOGIN_ENABLED", false),
+	}
 }
 
 func From(ctx context.Context) *Services {

@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -130,9 +131,11 @@ func (EmptyCartError) StatusCode() int {
 // A webhook settlement never fails on a dry shelf: the money already arrived, so
 // the order still completes and the shortage is reported to the caller instead.
 func SettleOrder(ctx context.Context, tenantID, orderID uuid.UUID, allowShort bool) (bool, error) {
+	now := date.Now(ctx).UTC()
+
 	result, err := db.Exec(ctx,
-		"update orders set status = ? where id = ? and tenant_id = ? and status = ?",
-		models.StatusCompleted, orderID, tenantID, models.StatusPendingPayment,
+		"update orders set status = ?, paid_at = ? where id = ? and tenant_id = ? and status = ?",
+		models.StatusCompleted, now, orderID, tenantID, models.StatusPendingPayment,
 	)
 	if err != nil {
 		return false, fmt.Errorf("settle order: %w", err)
@@ -159,6 +162,250 @@ func SettleOrder(ctx context.Context, tenantID, orderID uuid.UUID, allowShort bo
 	return short, nil
 }
 
+// SettlePendingOrder marks a PENDING_PAYMENT order as paid and cuts its stock in
+// one transaction. The row is locked inside the tenant and the status guard sits
+// in the update itself, so a double click or a racing settle can only ever move
+// the order once: the loser sees a conflict and leaves stock and ledger alone.
+//
+// A draft that carries an open counter charge settles through that charge, so
+// the intent and the order move together: the cashier can never complete an
+// unpaid QR sale, and the listener can never settle the same draft twice.
+func SettlePendingOrder(ctx context.Context, tenantID, orderID uuid.UUID) (models.Order, error) {
+	var settled models.Order
+
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		now := date.Now(ctx).UTC()
+
+		// The intent is locked before the order because every other settlement
+		// path locks the intent first, so the two can never deadlock.
+		intent, hasIntent, err := orderIntent(ctx, tenantID, orderID)
+		if err != nil {
+			return err
+		}
+
+		locked, err := lockPendingOrder(ctx, tenantID, orderID)
+		if err != nil {
+			return err
+		}
+
+		if hasIntent && intent.Pending(now) {
+			return settleOrderIntent(ctx, tenantID, orderID, &intent, now, &settled)
+		}
+		if hasIntent && intent.Status == models.IntentPaid {
+			return ErrIntentNotPending
+		}
+		if hasIntent && intent.Status == models.IntentPending {
+			if err := retireIntent(ctx, tenantID, intent.ID); err != nil {
+				return err
+			}
+		}
+
+		settled, err = settleOrderDirectly(ctx, tenantID, locked, now)
+
+		return err
+	})
+
+	return settled, err
+}
+
+// orderIntent locks the draft's counter charge, if one exists.
+func orderIntent(ctx context.Context, tenantID, orderID uuid.UUID) (models.PaymentIntent, bool, error) {
+	intent, err := db.SelectOne[models.PaymentIntent](ctx,
+		`select * from payment_intents
+		 where tenant_id = ? and order_id = ? and type = ?
+		 order by created_at desc limit 1 for update`,
+		tenantID, orderID, models.IntentPOS,
+	)
+	if db.IsNotFound(err) {
+		return models.PaymentIntent{}, false, nil
+	}
+	if err != nil {
+		return models.PaymentIntent{}, false, fmt.Errorf("settle order: lock intent: %w", err)
+	}
+
+	return intent, true, nil
+}
+
+// lockPendingOrder loads the tenant's draft under a row lock and refuses an
+// order that already left the PENDING_PAYMENT state.
+func lockPendingOrder(ctx context.Context, tenantID, orderID uuid.UUID) (models.Order, error) {
+	locked, err := db.SelectOne[models.Order](ctx,
+		"select * from orders where id = ? and tenant_id = ? for update",
+		orderID, tenantID,
+	)
+	if db.IsNotFound(err) {
+		return models.Order{}, OrderNotFoundError{}
+	}
+	if err != nil {
+		return models.Order{}, fmt.Errorf("settle order: lock: %w", err)
+	}
+	if locked.Status != models.StatusPendingPayment {
+		return models.Order{}, OrderNotSettleableError{Status: locked.Status}
+	}
+
+	return locked, nil
+}
+
+// settleOrderIntent settles the linked charge, which completes the order and
+// cuts its stock in this transaction, then retires the shop's other charges.
+func settleOrderIntent(ctx context.Context, tenantID, orderID uuid.UUID, intent *models.PaymentIntent, now time.Time, settled *models.Order) error {
+	if err := settle(ctx, intent, models.VerifiedManual, now); err != nil {
+		return stockConflict(err)
+	}
+	if err := expireSiblings(ctx, tenantID, intent.ID); err != nil {
+		return err
+	}
+
+	reloaded, err := db.SelectOne[models.Order](ctx,
+		"select * from orders where id = ? and tenant_id = ?", orderID, tenantID)
+	if err != nil {
+		return fmt.Errorf("settle order: reload: %w", err)
+	}
+	*settled = reloaded
+
+	return nil
+}
+
+// retireIntent closes a charge that expired while its draft stayed open, so a
+// late listener notification cannot pay it after the counter took the sale.
+func retireIntent(ctx context.Context, tenantID, intentID uuid.UUID) error {
+	if _, err := db.Exec(ctx,
+		"update payment_intents set status = ? where id = ? and tenant_id = ? and status = ?",
+		models.IntentExpired, intentID, tenantID, models.IntentPending,
+	); err != nil {
+		return fmt.Errorf("settle order: retire intent: %w", err)
+	}
+
+	return nil
+}
+
+// settleOrderDirectly completes a draft that has no payable charge left.
+func settleOrderDirectly(ctx context.Context, tenantID uuid.UUID, locked models.Order, now time.Time) (models.Order, error) {
+	result, err := db.Exec(ctx,
+		"update orders set status = ?, paid_at = ? where id = ? and tenant_id = ? and status = ?",
+		models.StatusCompleted, now, locked.ID, tenantID, models.StatusPendingPayment,
+	)
+	if err != nil {
+		return models.Order{}, stockConflict(err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return models.Order{}, fmt.Errorf("settle order: rows: %w", err)
+	}
+	if affected == 0 {
+		return models.Order{}, OrderNotSettleableError{Status: locked.Status}
+	}
+
+	required, err := orderMaterials(ctx, tenantID, locked.ID)
+	if err != nil {
+		return models.Order{}, err
+	}
+	if _, err := deductStock(ctx, tenantID, locked.ID, required, false); err != nil {
+		return models.Order{}, stockConflict(err)
+	}
+
+	locked.Status = models.StatusCompleted
+	locked.PaidAt = &now
+
+	return locked, nil
+}
+
+// OrderNotFoundError reports an order id missing inside the calling tenant, so
+// another shop's order is indistinguishable from one that never existed.
+type OrderNotFoundError struct{}
+
+func (OrderNotFoundError) Error() string {
+	return "Pesanan tidak ditemukan."
+}
+
+func (OrderNotFoundError) StatusCode() int {
+	return http.StatusNotFound
+}
+
+// OrderNotSettleableError reports a settle of an order that already left the
+// PENDING_PAYMENT draft state.
+type OrderNotSettleableError struct {
+	Status models.OrderStatus
+}
+
+func (OrderNotSettleableError) Error() string {
+	return "Pesanan tidak menunggu pembayaran."
+}
+
+func (OrderNotSettleableError) StatusCode() int {
+	return http.StatusConflict
+}
+
+// ProductNotFoundError reports a cart line naming a product outside the
+// tenant's catalogue, so a foreign id answers 422 instead of a 500.
+type ProductNotFoundError struct{}
+
+func (ProductNotFoundError) Error() string {
+	return "Produk tidak ditemukan."
+}
+
+func (ProductNotFoundError) StatusCode() int {
+	return http.StatusUnprocessableEntity
+}
+
+// MaterialNotFoundError reports a recipe naming a material outside the tenant.
+type MaterialNotFoundError struct{}
+
+func (MaterialNotFoundError) Error() string {
+	return "Bahan baku tidak ditemukan."
+}
+
+func (MaterialNotFoundError) StatusCode() int {
+	return http.StatusUnprocessableEntity
+}
+
+// SettlementStockError refuses a settlement whose shelf cannot cover the sale.
+// It answers 409 rather than the checkout's 422: the order is valid, only stock
+// stands in the way.
+type SettlementStockError struct {
+	Shortages []Shortage
+}
+
+func (e SettlementStockError) Error() string {
+	return InsufficientStockError{Shortages: e.Shortages}.Error()
+}
+
+func (SettlementStockError) StatusCode() int {
+	return http.StatusConflict
+}
+
+// StockConflictError is the 409 answer when the database itself rejects the
+// stock write through a check constraint.
+type StockConflictError struct{}
+
+func (StockConflictError) Error() string {
+	return "Stok bahan baku tidak cukup untuk melunasi pesanan."
+}
+
+func (StockConflictError) StatusCode() int {
+	return http.StatusConflict
+}
+
+// pgCheckViolation is PostgreSQL's SQLSTATE for a violated check constraint.
+const pgCheckViolation = "23514"
+
+// stockConflict turns a dry shelf or a check-constraint rejection into the 409
+// the counter understands, without borrowing checkout's 422 or a 500.
+func stockConflict(err error) error {
+	var insufficient InsufficientStockError
+	if errors.As(err, &insufficient) {
+		return SettlementStockError{Shortages: insufficient.Shortages}
+	}
+
+	var queryErr *db.QueryError
+	if errors.As(err, &queryErr) && queryErr.Code == pgCheckViolation {
+		return StockConflictError{}
+	}
+
+	return err
+}
+
 // ErrDraftOrderMissing reports a charge whose draft order was already settled or
 // is no longer waiting for payment.
 type ErrDraftOrderMissing struct{}
@@ -175,7 +422,9 @@ func (ErrDraftOrderMissing) StatusCode() int {
 // deduction is recomputed from what was actually sold.
 func orderMaterials(ctx context.Context, tenantID, orderID uuid.UUID) (map[uuid.UUID]numeric.Decimal, error) {
 	items, err := db.Select[models.OrderItem](ctx,
-		"select * from order_items where order_id = ?", orderID,
+		`select oi.* from order_items oi
+join orders o on o.id = oi.order_id
+where oi.order_id = ? and o.tenant_id = ?`, orderID, tenantID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("settle order: read items: %w", err)
@@ -186,7 +435,7 @@ func orderMaterials(ctx context.Context, tenantID, orderID uuid.UUID) (map[uuid.
 		lines = append(lines, Line{ProductID: item.ProductID, Quantity: item.Quantity})
 	}
 
-	return requiredMaterials(ctx, lines)
+	return requiredMaterials(ctx, tenantID, lines)
 }
 
 // Checkout writes one order atomically: it locks every affected raw material in
@@ -208,7 +457,7 @@ func Checkout(ctx context.Context, tenant *models.Tenant, input CheckoutInput) (
 
 	var required map[uuid.UUID]numeric.Decimal
 	if !input.AwaitPayment {
-		required, err = requiredMaterials(ctx, input.Lines)
+		required, err = requiredMaterials(ctx, tenant.ID, input.Lines)
 		if err != nil {
 			return CheckoutResult{}, err
 		}
@@ -401,19 +650,22 @@ func loadProducts(ctx context.Context, tenantID uuid.UUID, lines []Line) (map[uu
 
 	for _, line := range lines {
 		if _, ok := byID[line.ProductID]; !ok {
-			return nil, fmt.Errorf("checkout: product %s not found for tenant", line.ProductID)
+			return nil, ProductNotFoundError{}
 		}
 	}
 
 	return byID, nil
 }
 
-func requiredMaterials(ctx context.Context, lines []Line) (map[uuid.UUID]numeric.Decimal, error) {
+func requiredMaterials(ctx context.Context, tenantID uuid.UUID, lines []Line) (map[uuid.UUID]numeric.Decimal, error) {
 	ids := lineProductIDs(lines)
 
 	recipes, err := db.Select[models.ProductRecipe](ctx,
-		"select product_id, raw_material_id, quantity_required from product_recipes where product_id in (?)",
-		db.In(ids),
+		`select pr.product_id, pr.raw_material_id, pr.quantity_required
+from product_recipes pr
+join products p on p.id = pr.product_id
+where p.tenant_id = ? and pr.product_id in (?)`,
+		tenantID, db.In(ids),
 	)
 	if err != nil {
 		return nil, err
@@ -466,7 +718,7 @@ func deductStock(ctx context.Context, tenantID, orderID uuid.UUID, required map[
 	for _, id := range ids {
 		material, ok := byID[id]
 		if !ok {
-			return false, fmt.Errorf("checkout: raw material %s not found for tenant", id)
+			return false, MaterialNotFoundError{}
 		}
 		if required[id].Cmp(material.CurrentStock) > 0 {
 			shortages = append(shortages, Shortage{
@@ -544,17 +796,22 @@ func findExternalOrder(ctx context.Context, tenantID uuid.UUID, input CheckoutIn
 	return CheckoutResult{Order: order, Items: items}, true, nil
 }
 
+// maxPromoSubsidyPercent caps a server-side promo subsidy at half the gross, so
+// an owner cannot zero out the shop's recorded payout with an arbitrary value.
+const maxPromoSubsidyPercent = 50
+
 // clampSubsidy keeps a client-supplied promo subsidy inside the range the order
-// can actually honour: never negative, never more than the gross it discounts.
-// The action is the last gate, so a caller that bypasses the handler's role
-// check still cannot push the payout below zero.
+// can actually honour: never negative, never above the configured share of the
+// gross it discounts. The action is the last gate, so a caller that bypasses
+// the handler's role check still cannot push the payout below half the sale.
 func clampSubsidy(subsidy, gross numeric.Decimal) numeric.Decimal {
 	zero := numeric.FromInt(0)
 	if subsidy.Sign() < 0 {
 		return zero
 	}
-	if subsidy.Cmp(gross) > 0 {
-		return gross
+	limit := percentOf(gross, numeric.FromInt(maxPromoSubsidyPercent))
+	if subsidy.Cmp(limit) > 0 {
+		return limit
 	}
 
 	return subsidy

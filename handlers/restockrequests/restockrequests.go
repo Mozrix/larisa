@@ -17,7 +17,10 @@ import (
 	"app/handlers/authn"
 	"app/models"
 	"app/services"
+	"app/support/api"
 )
+
+const maxRequestedQty = 9999999999.99
 
 type StoreRequest struct {
 	IngredientID uuid.UUID             `json:"ingredient_id"`
@@ -29,7 +32,7 @@ type StoreRequest struct {
 func (f *StoreRequest) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.IngredientID, rule.Required),
-		rule.Field(&f.RequestedQty, rule.Required, rule.Min(0.01)),
+		rule.Field(&f.RequestedQty, rule.Required, rule.Min(0.01), rule.Max(maxRequestedQty)),
 		rule.Field(&f.Urgency, rule.Required, rule.In(
 			models.UrgencyLow, models.UrgencyNormal, models.UrgencyHigh, models.UrgencyUrgent,
 		)),
@@ -68,7 +71,7 @@ func Store(r *web.Request) *web.Response {
 		Note:          form.Note,
 	})
 	if err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	inertia.Flash(r, "success", "Pengajuan restock "+material.Name+" dikirim ke Owner.")

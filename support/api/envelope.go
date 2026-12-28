@@ -4,10 +4,15 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
+
+// pgNumericOverflow is PostgreSQL's SQLSTATE for a numeric out-of-range write.
+const pgNumericOverflow = "22003"
 
 // Envelope is the JSON body every endpoint returns. Data carries the payload on
 // success, Error describes why a request was rejected.
@@ -24,6 +29,12 @@ func OK(data any) *web.Response {
 
 func Created(data any) *web.Response {
 	return web.JSON(Envelope{Status: "success", Message: "Created", Data: data}).WithStatus(http.StatusCreated)
+}
+
+// Accepted reports work that started but carries no result yet, such as a
+// sign-up whose OTP challenge still has to be verified.
+func Accepted(message string) *web.Response {
+	return web.JSON(Envelope{Status: "success", Message: message}).WithStatus(http.StatusAccepted)
 }
 
 func Unauthorized(message string) *web.Response {
@@ -44,4 +55,15 @@ func Conflict(message string) *web.Response {
 
 func failure(status int, message string) *web.Response {
 	return web.JSON(Envelope{Status: "error", Message: message, Error: message}).WithStatus(status)
+}
+
+// Fail renders an error like web.Fail, except a PostgreSQL numeric overflow
+// answers 422 instead of leaking a 500 for an out-of-range number.
+func Fail(err error) *web.Response {
+	var queryErr *db.QueryError
+	if errors.As(err, &queryErr) && queryErr.Code == pgNumericOverflow {
+		return web.Abortf(http.StatusUnprocessableEntity, "Nilai angka terlalu besar.")
+	}
+
+	return web.Fail(err)
 }

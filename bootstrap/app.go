@@ -20,6 +20,7 @@ import (
 	"app/handlers/authn"
 	"app/jobs"
 	"app/listeners"
+	"app/mails"
 	"app/middleware/guard"
 	"app/models"
 	"app/resources"
@@ -48,6 +49,27 @@ func Options() laravel.Options {
 				return clientip.ParseTrustedProxies(strings.Split(raw, ","))
 			})
 			clientip.SetTrusted(trustedProxies)
+
+			// Browser sessions carry the Larisa brand so the reset flow can revoke
+			// the same cookie every surface uses.
+			cfg.Session.Cookie = env.String("SESSION_COOKIE", "larisa_session")
+
+			// The log mailer writes full message bodies at debug level, so a
+			// password reset link or an OTP code must never reach it outside
+			// local development.
+			if cfg.App.Env != config.Local && cfg.Mail.Mailer == "log" {
+				cfg.Mail.Mailer = "smtp"
+			}
+		},
+		Register: func(app *laravel.Registrar) error {
+			app.Mailer("smtp", mails.SMTP{
+				Host:     app.Env().String("SMTP_HOST", ""),
+				Port:     app.Env().Int("SMTP_PORT", 587),
+				Username: app.Env().String("SMTP_USERNAME", ""),
+				Password: app.Env().String("SMTP_PASSWORD", ""),
+			})
+
+			return nil
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// Trusting the same proxies in Laravel keeps the forwarded headers
@@ -71,6 +93,7 @@ func Options() laravel.Options {
 				m.Global.Append(guard.AccessLog{})
 			}
 			m.Global.Append(guard.SQLIProbe{})
+			m.Global.Append(guard.SecurityHeaders{})
 		},
 		Views: resources.Views,
 

@@ -49,6 +49,6 @@ func rotateToken(r *web.Request) (map[string]string, *web.Response) {
 
 	return map[string]string{
 		"terminal_token": raw,
-		"terminal_url":   urls.To(r, "/pos/terminal?terminal="+url.QueryEscape(raw)),
+		"terminal_url":   urls.To(r, "/pos/terminal#terminal="+url.QueryEscape(raw)),
 	}, nil
 }

@@ -5,18 +5,23 @@ import { router } from '@inertiajs/react';
 import type { AdminSecurityLogFilters } from '@/shared/lib/types';
 
 const typeOptions = [
-    { value: '', label: 'Semua Tipe' },
-    { value: 'LOGIN_FAILED', label: 'Gagal Masuk' },
-    { value: 'PIN_LOCKOUT', label: 'PIN Terkunci' },
-    { value: 'RATE_LIMITED', label: 'Kena Rate Limit' },
-    { value: 'SQLI_SUSPECT', label: 'Indikasi SQLi' },
+    { value: '', label: 'Semua tipe' },
+    { value: 'LOGIN_FAILED', label: 'Gagal masuk' },
+    { value: 'PIN_LOCKOUT', label: 'PIN terkunci' },
+    { value: 'RATE_LIMITED', label: 'Batas permintaan tercapai' },
+    { value: 'SQLI_SUSPECT', label: 'Dugaan injeksi SQL' },
+    { value: 'PASSWORD_RESET', label: 'Permintaan reset sandi' },
+    { value: 'PASSWORD_RESET_COMPLETED', label: 'Sandi direset' },
+    { value: 'OTP_SENT', label: 'OTP terkirim' },
+    { value: 'OTP_FAILED', label: 'OTP gagal' },
+    { value: 'OTP_LOCKOUT', label: 'OTP terkunci' },
 ];
 
 const sinceOptions = [
-    { value: '', label: 'Semua Waktu' },
-    { value: '1h', label: '1 Jam Terakhir' },
-    { value: '24h', label: '24 Jam Terakhir' },
-    { value: '168h', label: '7 Hari Terakhir' },
+    { value: '', label: 'Semua waktu' },
+    { value: '1h', label: '1 jam terakhir' },
+    { value: '24h', label: '24 jam terakhir' },
+    { value: '168h', label: '7 hari terakhir' },
 ];
 
 // SecurityLogFilterBar narrows the audit table by IP, event type, and how far
@@ -42,10 +47,10 @@ export default function SecurityLogFilterBar({ filters }: { filters: AdminSecuri
 
     return (
         <form
-            className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-5 flex flex-col lg:flex-row lg:items-end gap-4"
+            className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-5 flex flex-col xl:flex-row flex-wrap xl:items-end gap-4"
             onSubmit={submit}
         >
-            <label className="flex-1 flex flex-col gap-1.5">
+            <label className="xl:min-w-40 flex-1 flex flex-col gap-1.5">
                 <span className="font-label-md text-label-md text-on-surface-variant">Alamat IP</span>
                 <input
                     className="w-full px-3 py-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
@@ -96,6 +101,20 @@ export default function SecurityLogFilterBar({ filters }: { filters: AdminSecuri
                 <span className="material-symbols-outlined text-[18px]">filter_alt</span>
                 <span>Cari</span>
             </button>
+            {(ip || type || since || filters.ip || filters.type || filters.since) && (
+                <button
+                    type="button"
+                    className="text-sm font-semibold text-primary-container hover:underline"
+                    onClick={() => {
+                        setIp('');
+                        setType('');
+                        setSince('');
+                        apply({ ...filters, ip: '', type: '', since: '' });
+                    }}
+                >
+                    Hapus filter
+                </button>
+            )}
         </form>
     );
 }

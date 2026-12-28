@@ -1,0 +1,12 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Kode verifikasi email</h1>
+<p>Halo {{.FullName}},</p>
+<p>
+    Masukkan kode berikut untuk memverifikasi email akun Larisa Anda. Kode ini berlaku
+    {{.ExpiresMinutes}} menit dan hanya bisa dipakai satu kali.
+</p>
+<p style="font-size: 28px; font-weight: 700; letter-spacing: 8px; margin: 24px 0;">{{.Code}}</p>
+<p>Jika Anda tidak merasa membuat akun, abaikan email ini.</p>
+{{end}}

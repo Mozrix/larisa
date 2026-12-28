@@ -213,3 +213,284 @@
         box-shadow: none;
     }
 }
+
+.auth-nav {
+    margin-bottom: 1.5rem;
+    color: var(--color-on-surface-variant);
+    border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.auth-nav a {
+    padding: 0.75rem;
+}
+
+.auth-nav a:hover,
+.auth-nav [aria-current] {
+    color: var(--color-primary-container);
+    box-shadow: inset 0 -2px currentColor;
+}
+
+@media (width < 64rem) {
+    .mobile-menu {
+        cursor: pointer;
+    }
+
+    .mobile-menu:focus-within {
+        outline: 2px solid currentColor;
+    }
+
+    .mobile-menu + aside {
+        display: none;
+        position: fixed;
+        inset: 4rem 0 auto;
+        z-index: 41;
+        width: 100%;
+        height: auto;
+        max-height: calc(100dvh - 4rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .mobile-menu:has(:checked) + aside {
+        display: flex;
+    }
+
+    .mobile-menu + aside.cashier-shell,
+    .mobile-menu + aside.cashier-shell nav {
+        flex-direction: row;
+        padding: 0.5rem;
+    }
+
+    .mobile-menu + aside.cashier-shell > div > div,
+    .mobile-menu + aside [aria-label='Toggle Sidebar'] {
+        display: none;
+    }
+
+    :is(.admin-shell, .owner-shell, .cashier-shell) main {
+        min-width: 0;
+        overflow-x: auto;
+    }
+
+    :is(.admin-shell, .owner-shell, .cashier-shell) main > div {
+        min-width: 0;
+    }
+}
+
+@media (width < 40rem) {
+    .landing-header a {
+        padding-inline: 0.4rem;
+        gap: 0.35rem;
+    }
+
+    .landing-header > div,
+    .landing-header > div > div {
+        padding-inline: 0.5rem;
+        gap: 0.25rem;
+    }
+
+    .order-ticket,
+    .order-ticket > div > div > div {
+        flex-wrap: wrap;
+    }
+
+    .owner-shell > header > div {
+        gap: 0.25rem;
+    }
+
+    .owner-shell > header h1 {
+        font-size: 1rem;
+        line-height: 1.2;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .order-ticket {
+        animation: print-ticket 620ms cubic-bezier(0.2, 0.75, 0.25, 1) backwards;
+    }
+
+    .order-ticket + .order-ticket {
+        animation-delay: 240ms;
+    }
+
+    @media (width < 64rem) {
+        @supports (animation-timeline: view()) {
+            .order-ticket {
+                animation-timeline: view();
+                animation-range: entry 0% entry 95%;
+            }
+
+            .order-ticket + .order-ticket {
+                animation-delay: 0s;
+            }
+        }
+    }
+
+    .auth-nav [aria-current],
+    .mobile-menu:has(:checked) + aside {
+        animation: unfold-menu 200ms ease-out;
+    }
+
+    @supports (animation-timeline: view()) {
+        .workflow-step {
+            animation: unfold-menu linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 80%;
+        }
+
+        .workflow-step:nth-child(3) {
+            animation-range: entry 10% entry 90%;
+        }
+
+        .workflow-step:nth-child(5) {
+            animation-range: entry 20% entry 100%;
+        }
+
+        .landing-header::after {
+            content: '';
+            position: absolute;
+            inset: auto 0 0;
+            height: 3px;
+            background: var(--color-secondary);
+            transform-origin: left;
+            animation: reading-progress linear both;
+            animation-timeline: scroll(root);
+        }
+    }
+}
+
+@keyframes print-ticket {
+    from {
+        clip-path: inset(0 0 100%);
+        transform: translateY(-12px);
+    }
+    to {
+        clip-path: inset(0);
+        transform: translateY(0);
+    }
+}
+
+@keyframes unfold-menu {
+    from {
+        opacity: 0.4;
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes reading-progress {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+:is(.login-shell, .register-shell, .cashier-shell, .owner-shell, .admin-shell) {
+    --radius-lg: 8px;
+    --radius-xl: 16px;
+    --radius-card: 16px;
+    --color-background: #f0faf4;
+    --color-on-background: #103f34;
+    --color-surface: #f5fbf7;
+    --color-surface-container-low: #f0faf4;
+    --color-surface-container-lowest: #fff;
+    --color-on-surface: #103f34;
+    --color-on-surface-variant: #426357;
+    --color-outline-variant: #c8d9d3;
+    --color-primary: #103f34;
+    --color-primary-container: #087755;
+    --color-on-primary-container: #e6f7ed;
+    --color-primary-fixed: #e6f7ed;
+    --color-primary-fixed-dim: #a5d0b9;
+    --color-on-primary-fixed: #103f34;
+    --color-secondary: #087755;
+    --color-secondary-container: #ffda75;
+    --color-on-secondary-container: #103f34;
+    --color-secondary-fixed: #ffda75;
+    --color-on-secondary-fixed: #103f34;
+    --color-on-secondary-fixed-variant: #103f34;
+}
+.register-shell main section:first-child {
+    background-color: #e6f7ed;
+}
+.cashier-shell :is(button, select, input).rounded-xl {
+    border-radius: 8px;
+}
+.cashier-shell > aside.cashier-shell {
+    overflow-y: auto;
+}
+@media (width < 64rem) {
+    .cashier-shell > aside.cashier-shell > div {
+        min-width: 0;
+    }
+    .cashier-shell > aside.cashier-shell nav {
+        gap: 4px;
+    }
+    .cashier-shell > aside.cashier-shell nav a {
+        min-width: 0;
+    }
+}
+:is(.owner-shell, .admin-shell) {
+    --color-inverse-surface: #103f34;
+    --color-surface-container: #e6f7ed;
+    --color-surface-container-high: #dff3e8;
+    --color-surface-container-highest: #c8e8d9;
+    --color-tertiary-fixed: #ffda75;
+    --color-tertiary-fixed-dim: #ffce55;
+    --color-on-tertiary-fixed-variant: #573a06;
+    --color-tertiary-container: #573a06;
+}
+.owner-shell :is(a, button, input, select, textarea, span).rounded-xl {
+    border-radius: var(--radius-lg);
+}
+
+.admin-shell main > * {
+    min-width: 0;
+}
+.admin-shell main table {
+    font-variant-numeric: tabular-nums;
+}
+.admin-shell main :is(th, td) {
+    padding-inline: 1rem;
+}
+.admin-shell main th {
+    white-space: nowrap;
+}
+.admin-shell main td:not([colspan]) {
+    overflow-wrap: anywhere;
+}
+.admin-shell main table:has(th:nth-child(5)) {
+    min-width: 740px;
+}
+.admin-shell main table:has(th:nth-child(6)) {
+    min-width: 880px;
+}
+.admin-shell main table:has(th:nth-child(4):last-child) {
+    min-width: 580px;
+}
+.admin-shell main table:has(td button) :is(th, td):last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    white-space: nowrap;
+    background: var(--color-surface-container-lowest);
+    box-shadow: -1px 0 var(--color-outline-variant);
+}
+.admin-shell main table:has(td button) th:last-child {
+    background: var(--color-surface-container-low);
+}
+.admin-shell main form :is(input, select, button) {
+    min-width: 0;
+    height: 40px;
+}
+.admin-shell :focus-visible {
+    outline: 3px solid #d79518;
+    outline-offset: 2px;
+}
+@media (width < 64rem) {
+    .admin-shell .mobile-menu + aside nav {
+        flex: none;
+        overflow: visible;
+    }
+}
+.admin-shell [role='dialog'] > div {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}

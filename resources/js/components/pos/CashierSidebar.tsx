@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 
 export type CashierTab = 'kasir' | 'gudang' | 'riwayat';
 
@@ -10,10 +10,10 @@ const tabs: { id: CashierTab; icon: string; label: string; href: string }[] = [
 
 export default function CashierSidebar({ active }: { active: CashierTab }) {
     return (
-        <aside className="cashier-shell w-[76px] shrink-0 bg-primary-container flex flex-col items-center justify-between py-5 border-r border-outline-variant">
+        <aside className="cashier-shell w-[76px] shrink-0 bg-[#103f34] flex flex-col items-center justify-between py-5 border-r border-outline-variant">
             {/* Top Monogram Logo */}
             <div className="flex flex-col items-center gap-6 w-full">
-                <div className="w-11 h-11 rounded-lg bg-primary flex items-center justify-center border border-on-primary-container/20 shadow-sm">
+                <div className="w-11 h-11 rounded-lg bg-primary-container flex items-center justify-center border border-on-primary-container/20 shadow-sm">
                     <span className="font-headline-md text-headline-md text-on-primary font-bold">L</span>
                 </div>
                 {/* 3 Operational Icon Links */}
@@ -45,14 +45,16 @@ export default function CashierSidebar({ active }: { active: CashierTab }) {
                     })}
                 </nav>
             </div>
-            {/* Bottom Lock Button */}
-            <Link
-                className="w-11 h-11 rounded-lg text-on-primary-container hover:text-on-primary hover:bg-primary flex items-center justify-center transition-all duration-150 active:scale-95"
-                href="/cashier/lock"
-                title="Kunci Layar (PIN)"
+            <button
+                className="flex shrink-0 flex-col items-center justify-center gap-1 rounded-lg p-2 text-on-primary hover:bg-white/10"
+                type="button"
+                onClick={() => router.post('/logout')}
             >
-                <span className="material-symbols-outlined">lock</span>
-            </Link>
+                <span className="material-symbols-outlined" aria-hidden="true">
+                    logout
+                </span>
+                <span className="font-label-sm text-label-sm">Keluar</span>
+            </button>
         </aside>
     );
 }

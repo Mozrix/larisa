@@ -3,16 +3,9 @@ import type { FormEvent } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 
 import OwnerLayout from '@/app/layouts/OwnerLayout';
-import BillingCard from '@/components/owner/BillingCard';
 import QrisPaymentCard from '@/components/owner/QrisPaymentCard';
 import { formatPercent, parsePercent } from '@/shared/lib/format';
-import type { BillingStatus, PageProps, QRISPaymentConfig, Tenant } from '@/shared/lib/types';
-
-const planPrice: Record<string, string> = {
-    PREMIUM: 'Rp 80.000',
-    PRO: 'Rp 30.000',
-    FREE: 'Rp 0',
-};
+import type { PageProps, QRISPaymentConfig, Tenant } from '@/shared/lib/types';
 
 type TaxRowProps = {
     label: string;
@@ -65,10 +58,9 @@ function TaxRow({ label, description, enabled, rate, onToggle, onRateChange }: T
 type Props = {
     tenant: Tenant;
     qris_config: QRISPaymentConfig;
-    billing: BillingStatus;
 };
 
-export default function Pengaturan({ tenant, qris_config, billing }: Props) {
+export default function Pengaturan({ tenant, qris_config }: Props) {
     const plan = usePage<PageProps>().props.auth?.plan ?? null;
     const [businessName, setBusinessName] = useState(tenant.business_name);
     const [pb1Enabled, setPb1Enabled] = useState(Number(tenant.pb1_tax_pct) > 0);
@@ -108,24 +100,7 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
     }
 
     return (
-        <OwnerLayout active="pengaturan" section="Pengaturan Toko" title="Profil, Pajak & Langganan">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div>
-                    <h1 className="font-headline-lg text-headline-lg text-on-surface">
-                        Pengaturan Toko &amp; Langganan
-                    </h1>
-                    <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-                        {tenant.business_name} • Atur profil, pajak, dan komisi kanal ojol yang dipakai di laporan laba.
-                    </p>
-                </div>
-                <Link
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-secondary text-secondary bg-surface-container-lowest hover:bg-secondary-fixed/30 font-label-lg text-label-lg transition-colors duration-150 active:scale-[0.98]"
-                    href="/pengaturan/premium"
-                >
-                    <span className="material-symbols-outlined text-[18px]">phonelink_lock</span>
-                    <span>Pairing HP Operasional</span>
-                </Link>
-            </div>
+        <OwnerLayout active="pengaturan" section="Pengaturan Toko" title="Pengaturan toko">
             {error !== null && (
                 <div
                     className="rounded-lg border border-error/40 bg-error-container px-4 py-2.5 font-body-sm text-body-sm text-on-error-container"
@@ -155,7 +130,7 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
                         />
                     </div>
                     <TaxRow
-                        description="Pajak restoran daerah yang ditambahkan ke setiap transaksi dine-in."
+                        description="Ditambahkan ke transaksi makan di tempat."
                         enabled={pb1Enabled}
                         label="PB1 / Pajak Restoran"
                         rate={pb1Rate}
@@ -163,7 +138,7 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
                         onToggle={() => setPb1Enabled((value) => !value)}
                     />
                     <TaxRow
-                        description="PPh Final UMKM yang dipotong dari net payout ojol di laporan laba."
+                        description="Dihitung dari penerimaan bersih ojol."
                         enabled={pphEnabled}
                         label="PPh Final UMKM"
                         rate={pphRate}
@@ -182,9 +157,9 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
                     </div>
                 </section>
                 <section className="w-full xl:w-[42%] bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col gap-5">
-                    <h2 className="font-headline-sm text-headline-sm text-on-surface">Komisi Kanal Ojol</h2>
+                    <h2 className="font-headline-sm text-headline-sm text-on-surface">Komisi ojol</h2>
                     <TaxRow
-                        description="Komisi GoFood terhadap omzet kotor."
+                        description="Dari omzet kotor."
                         enabled
                         label="GoFood"
                         rate={gofoodRate}
@@ -192,7 +167,7 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
                         onToggle={() => setGofoodRate(gofoodRate)}
                     />
                     <TaxRow
-                        description="Komisi GrabFood terhadap omzet kotor."
+                        description="Dari omzet kotor."
                         enabled
                         label="GrabFood"
                         rate={grabfoodRate}
@@ -200,32 +175,13 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
                         onToggle={() => setGrabfoodRate(grabfoodRate)}
                     />
                     <TaxRow
-                        description="Komisi ShopeeFood terhadap omzet kotor."
+                        description="Dari omzet kotor."
                         enabled
                         label="ShopeeFood"
                         rate={shopeefoodRate}
                         onRateChange={setShopeefoodRate}
                         onToggle={() => setShopeefoodRate(shopeefoodRate)}
                     />
-                    <div className="pt-4 border-t border-outline-variant/60 flex flex-col gap-2">
-                        <div className="flex items-center justify-between">
-                            <span className="font-label-lg text-label-lg text-on-surface-variant">Paket aktif</span>
-                            <span className="font-title-md text-title-md text-on-surface">
-                                {plan?.label ?? 'Gratis'}
-                            </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                            <span className="font-label-lg text-label-lg text-on-surface-variant">Harga</span>
-                            <span className="font-body-md text-body-md text-on-surface tabular-nums">
-                                {planPrice[plan?.tier ?? 'FREE'] ?? 'Rp 0'} / bln
-                            </span>
-                        </div>
-                        {plan?.is_trial === true && (
-                            <p className="font-body-sm text-body-sm text-primary-container">
-                                Uji coba Premium aktif • {plan.days_left} hari tersisa.
-                            </p>
-                        )}
-                    </div>
                 </section>
             </form>
             <div className="flex flex-col xl:flex-row gap-6">
@@ -233,11 +189,24 @@ export default function Pengaturan({ tenant, qris_config, billing }: Props) {
                     <QrisPaymentCard initial={qris_config} />
                 </div>
                 <div className="w-full xl:w-[42%] flex flex-col gap-6">
-                    <BillingCard
-                        billing={billing}
-                        expiresAt={tenant.subscription_expires_at}
-                        tier={tenant.subscription_tier}
-                    />
+                    <section className="flex flex-1 flex-col items-start rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-sm">
+                        <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary-fixed text-primary-container">
+                            <span aria-hidden="true" className="material-symbols-outlined">
+                                phonelink_lock
+                            </span>
+                        </div>
+                        <h2 className="mt-4 font-headline-sm text-headline-sm">Pairing aplikasi</h2>
+                        <p className="my-3 text-sm text-on-surface-variant">
+                            Hubungkan HP kasir untuk menyinkronkan pesanan ojol.
+                        </p>
+                        <Link
+                            className="mt-auto inline-flex items-center gap-2 rounded-lg bg-primary-container text-on-primary px-4 py-2 text-sm font-semibold"
+                            href={plan?.device_pairing ? '/pengaturan/premium' : '/langganan'}
+                        >
+                            {plan?.device_pairing ? 'Kelola perangkat' : 'Lihat paket Premium'}
+                            <span className="material-symbols-outlined">arrow_forward</span>
+                        </Link>
+                    </section>
                 </div>
             </div>
         </OwnerLayout>

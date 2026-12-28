@@ -17,7 +17,10 @@ import (
 	"app/actions"
 	"app/handlers/authn"
 	"app/services"
+	"app/support/api"
 )
+
+const maxAdjustQuantity = 9999999999.99
 
 type AdjustStock struct {
 	IngredientID   uuid.UUID              `json:"ingredient_id"`
@@ -32,7 +35,7 @@ func (f *AdjustStock) Rules() validation.Rules {
 		rule.Field(&f.AdjustmentType, rule.Required, rule.In(
 			actions.AdjustmentIn, actions.AdjustmentDamage, actions.AdjustmentOpname,
 		)),
-		rule.Field(&f.Quantity, rule.Required, rule.Min(0)),
+		rule.Field(&f.Quantity, rule.Required, rule.Min(0), rule.Max(maxAdjustQuantity)),
 		rule.Field(&f.Note, rule.Required, rule.Max(255)),
 	)
 }
@@ -71,7 +74,7 @@ func Adjust(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 	if err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	inertia.Flash(r, "success", "Stok "+material.Name+" diperbarui.")

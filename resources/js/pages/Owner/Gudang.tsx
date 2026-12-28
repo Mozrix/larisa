@@ -519,7 +519,7 @@ const Gudang: ResolvedComponent = ({ materials: materialRows, products, restock_
                                     <td className="py-4 px-6 text-right">
                                         {request.status === 'PENDING' ? (
                                             <button
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-primary-container hover:bg-primary text-on-primary font-label-md text-label-md transition-all duration-150 active:scale-95 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-md text-label-md transition-all duration-150 active:scale-95 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
                                                 type="button"
                                                 disabled={fulfillingId !== null}
                                                 onClick={() => handleFulfil(request)}
@@ -531,7 +531,7 @@ const Gudang: ResolvedComponent = ({ materials: materialRows, products, restock_
                                             </button>
                                         ) : (
                                             <span
-                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] font-label-md text-label-md ${request.status === 'FULFILLED' ? 'bg-primary-fixed/60 text-on-primary-fixed' : 'bg-error-container text-on-error-container'}`}
+                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-label-md text-label-md ${request.status === 'FULFILLED' ? 'bg-primary-fixed/60 text-on-primary-fixed' : 'bg-error-container text-on-error-container'}`}
                                             >
                                                 <span className="material-symbols-outlined text-[16px]">
                                                     {request.status === 'FULFILLED' ? 'check_circle' : 'block'}

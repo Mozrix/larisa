@@ -1,3 +1,5 @@
+import AuthBrand from '@/app/components/AuthBrand';
+import AuthNav from '@/app/components/AuthNav';
 import { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
 
@@ -26,26 +28,15 @@ export default function Register() {
     }
 
     return (
-        <div className="bg-background text-on-background min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8 antialiased">
-            <main className="w-full max-w-6xl mx-auto">
+        <div className="register-shell bg-background text-on-background min-h-screen antialiased">
+            <header className="md:hidden bg-primary-container text-on-primary botanical-backdrop relative overflow-hidden p-5">
+                <AuthBrand />
+            </header>
+            <main className="w-full max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
                     {/* Left Value Proposition Panel (42% -> 5 cols on 12-col grid) */}
-                    <section className="lg:col-span-5 bg-surface-container-low border border-outline-variant rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-8">
+                    <section className="max-lg:hidden lg:col-span-5 bg-surface-container-low border border-outline-variant rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-8">
                         <div className="space-y-6">
-                            {/* Top Wordmark & Badge */}
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-9 h-9 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
-                                        <span className="material-symbols-outlined text-[20px]">eco</span>
-                                    </div>
-                                    <span className="font-headline-md text-headline-md text-primary-container font-bold tracking-tight">
-                                        Larisa
-                                    </span>
-                                </div>
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-secondary-fixed text-on-secondary-fixed-variant font-label-md text-label-md">
-                                    Gratis 14 Hari Penuh • Tanpa Kartu Kredit
-                                </span>
-                            </div>
                             {/* Headline */}
                             <div className="space-y-2">
                                 <h1 className="font-headline-lg text-headline-lg text-primary-container">
@@ -114,6 +105,7 @@ export default function Register() {
                     </section>
                     {/* Right Registration Card (58% -> 7 cols on 12-col grid) */}
                     <section className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-6 sm:p-8 lg:p-10 shadow-sm flex flex-col justify-center">
+                        <AuthNav current="register" />
                         <div className="space-y-6">
                             {/* Header */}
                             <div className="space-y-1.5">

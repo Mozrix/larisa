@@ -19,7 +19,12 @@ import (
 	"app/handlers/authn"
 	"app/models"
 	"app/services"
+	"app/support/api"
 )
+
+// maxItemQuantity bounds one cart line so the integer quantity column never
+// overflows and a single click cannot book an absurd order.
+const maxItemQuantity = 100000
 
 type Item struct {
 	ProductID uuid.UUID `json:"product_id"`
@@ -189,6 +194,8 @@ func StorePage(r *web.Request) *web.Response {
 	}
 
 	if _, err := actions.OpenIntentForOrder(r, tenant.ID, result.Order.ID, draftTotal(result.Order)); err != nil {
+		releaseDraft(r, tenant.ID, result.Order.ID)
+
 		return web.Fail(err)
 	}
 
@@ -247,10 +254,18 @@ func checkout(r *web.Request, form StoreOrder, awaitPayment bool) (models.Tenant
 		AwaitPayment:      awaitPayment,
 	})
 	if err != nil {
-		return models.Tenant{}, actions.CheckoutResult{}, web.Fail(err)
+		return models.Tenant{}, actions.CheckoutResult{}, api.Fail(err)
 	}
 
 	return *tenant, result, nil
+}
+
+// releaseDraft cancels the draft order when opening its charge fails, so no
+// PENDING_PAYMENT order is left behind without a payment intent.
+func releaseDraft(r *web.Request, tenantID, orderID uuid.UUID) {
+	if _, err := actions.Void(r, tenantID, orderID); err != nil {
+		r.Report(err)
+	}
 }
 
 // draftTotal is what the buyer owes on a draft order: the cart plus its tax.
@@ -321,6 +336,8 @@ func validateCart(form *OrderForm) *web.Response {
 	for i, item := range form.Items {
 		if item.Quantity <= 0 {
 			invalid.Add(fmt.Sprintf("items.%d.quantity", i), "Jumlah harus lebih dari 0.")
+		} else if item.Quantity > maxItemQuantity {
+			invalid.Add(fmt.Sprintf("items.%d.quantity", i), "Jumlah terlalu besar.")
 		}
 	}
 

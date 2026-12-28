@@ -32,3 +32,9 @@ SKILLS.md
 AGENTS.md
 prd_update_larisa_v1_1.md
 tests/feature/*
+.claude/skills/frontend-design/SKILL.md
+.continue/skills/frontend-design/SKILL.md
+.claude/skills/frontend-design/
+tests/feature/*
+.continue/skills/frontend-design/
+skills-lock.json

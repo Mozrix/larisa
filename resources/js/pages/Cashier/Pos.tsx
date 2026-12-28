@@ -1,5 +1,7 @@
+import { CashierHeader } from '@/app/layouts/CashierLayout';
+import MobileMenu from '@/app/components/MobileMenu';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 
 import CashierSidebar from '@/components/pos/CashierSidebar';
 import QrisPaymentDialog from '@/components/pos/QrisPaymentDialog';
@@ -51,10 +53,11 @@ const categoryBadge: Record<string, string> = {
     'Non-Kopi': 'bg-secondary-fixed/50 text-on-secondary-fixed',
 };
 
-const serviceMeta: Record<ServiceMode, { label: string; channel: 'DINE_IN' | 'TAKEAWAY'; reference: string }> = {
-    'dine-in': { label: 'Dine-in • Meja 04', channel: 'DINE_IN', reference: 'Meja 04' },
-    takeaway: { label: 'Takeaway • Antrian A-12', channel: 'TAKEAWAY', reference: 'Antrian A-12' },
-};
+const tables = Array.from({ length: 10 }, (_, i) => 'Meja ' + String(i + 1).padStart(2, '0'));
+const serviceMeta = {
+    'dine-in': { label: 'Makan di tempat', channel: 'DINE_IN' },
+    takeaway: { label: 'Bawa pulang', channel: 'TAKEAWAY' },
+} as const;
 
 function toProduct(product: ProductStock): Product {
     return {
@@ -86,17 +89,6 @@ function stockBadge(stock: number | null) {
     };
 }
 
-function roleBadge(role: string): string {
-    switch (role) {
-        case 'SUPER_ADMIN':
-            return 'SUPER ADMIN';
-        case 'OWNER':
-            return 'OWNER';
-        default:
-            return 'CASHIER';
-    }
-}
-
 export default function Kasir({ products: productStock, payment, qris_configured: qrisConfigured }: Props) {
     const page = usePage<PageProps>();
     const account = page.props.auth ?? null;
@@ -105,6 +97,8 @@ export default function Kasir({ products: productStock, payment, qris_configured
     const [category, setCategory] = useState<'all' | 'Kopi' | 'Non-Kopi'>('all');
     const [quantities, setQuantities] = useState<Record<string, number>>({});
     const [service, setService] = useState<ServiceMode>('dine-in');
+    const [table, setTable] = useState(tables[0]);
+    const reference = service === 'dine-in' ? table : 'Antrean A-12';
     const [paying, setPaying] = useState<PaymentMode | null>(null);
     const [receipt, setReceipt] = useState<ShownReceipt | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -113,7 +107,6 @@ export default function Kasir({ products: productStock, payment, qris_configured
     // handed over once more without reopening on every re-render.
     const [reopenReceipt, setReopenReceipt] = useState(0);
     const cashierName = account?.user.full_name ?? 'Kasir';
-    const roleName = account?.user.role ?? 'CASHIER';
     const businessName = account?.tenant.business_name ?? 'Toko Anda';
 
     // Receipts already shown or dismissed. A receipt is opened at most once per
@@ -293,7 +286,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
             '/cashier/orders',
             {
                 channel: serviceMeta[service].channel,
-                service_identifier: serviceMeta[service].reference,
+                service_identifier: reference,
                 payment_method: 'CASH',
                 items: cartItems,
             },
@@ -323,43 +316,17 @@ export default function Kasir({ products: productStock, payment, qris_configured
     const qrisReady = paying === 'qris' && qrisConfigured;
 
     return (
-        <div className="flex h-screen overflow-hidden bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+        <div className="cashier-shell flex h-dvh overflow-hidden bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+            <MobileMenu />
             <CashierSidebar active="kasir" />
             <FlashToast />
             {/* Main Shell */}
-            <div className="flex flex-1 min-w-0 flex-col h-screen">
-                {/* Top Header */}
-                <header className="flex justify-between items-center w-full px-6 py-3 bg-surface-container-lowest border-b border-outline-variant shadow-sm z-30">
-                    <div className="flex items-center gap-4">
-                        <h1 className="font-headline-md text-headline-md font-bold text-on-surface tracking-tight">
-                            Larisa
-                        </h1>
-                        <span className="h-4 w-px bg-outline-variant"></span>
-                        <span className="font-label-md text-label-md text-on-surface-variant bg-surface-container-low px-2 py-1 rounded-lg border border-outline-variant">
-                            Role: {roleBadge(roleName)}
-                        </span>
-                    </div>
-                    {/* Cashier Profile Pill & Lock Button */}
-                    <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-2 bg-surface-container-low border border-outline-variant rounded-xl px-4 py-1.5">
-                            <span className="w-2 h-2 rounded-full bg-primary-container"></span>
-                            <span className="font-label-lg text-label-lg text-on-surface font-medium">
-                                Kasir: {cashierName} • Shift Aktif
-                            </span>
-                        </div>
-                        <Link
-                            className="w-9 h-9 flex items-center justify-center rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all duration-150 active:scale-95"
-                            href="/cashier/lock"
-                            title="Kunci Layar Kasir"
-                        >
-                            <span className="material-symbols-outlined text-[20px]">lock</span>
-                        </Link>
-                    </div>
-                </header>
+            <div className="flex flex-1 min-w-0 flex-col h-dvh">
+                <CashierHeader title="Kasir" />
                 {/* Background Split Workspace */}
-                <main className="flex-1 flex overflow-hidden bg-surface-container-low">
+                <main className="flex-1 flex max-lg:flex-col max-lg:overflow-y-auto lg:overflow-hidden bg-surface-container-low">
                     {/* Left Product Catalog */}
-                    <section className="w-[65%] flex flex-col p-6 overflow-y-auto border-r border-outline-variant">
+                    <section className="lg:w-[65%] shrink-0 flex flex-col p-3 lg:p-6 lg:overflow-y-auto border-r border-outline-variant">
                         {/* Search & Category Row */}
                         <div className="flex flex-col gap-4 mb-6">
                             <div className="relative">
@@ -368,14 +335,14 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                 </span>
                                 <input
                                     className="w-full h-10 pl-10 pr-4 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15"
-                                    placeholder="Cari menu kopi, non-kopi, atau kode item..."
+                                    placeholder="Cari menu atau kode..."
                                     type="text"
                                     value={query}
                                     onChange={(event) => setQuery(event.target.value)}
                                 />
                             </div>
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2" role="tablist">
+                            <div className="flex flex-wrap gap-2 items-center justify-between">
+                                <div className="flex flex-wrap items-center gap-2" role="tablist">
                                     {categories.map((option) => {
                                         const isActive = option.value === category;
 
@@ -403,7 +370,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                             </div>
                         </div>
                         {/* Product Grid */}
-                        <div className="grid grid-cols-3 gap-5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 lg:gap-5">
                             {visibleProducts.map((product) => {
                                 const badge = stockBadge(product.stock);
 
@@ -455,7 +422,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                         </div>
                     </section>
                     {/* Right Cart Panel */}
-                    <aside className="w-[35%] bg-surface-container-lowest flex flex-col justify-between p-6">
+                    <aside className="lg:w-[35%] max-lg:shrink-0 max-lg:p-4 bg-surface-container-lowest flex flex-col justify-between p-6">
                         <div className="flex flex-col gap-4 min-h-0">
                             {/* Service Selector */}
                             <div className="grid grid-cols-2 gap-2 p-1 bg-surface-container-low rounded-xl border border-outline-variant">
@@ -471,6 +438,8 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                             }`}
                                             key={mode}
                                             type="button"
+                                            disabled={paying !== null}
+                                            aria-pressed={isActive}
                                             onClick={() => setService(mode)}
                                         >
                                             {serviceMeta[mode].label}
@@ -479,10 +448,24 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                 })}
                             </div>
                             <div className="flex items-center justify-between pt-1">
-                                <h2 className="font-headline-sm text-headline-sm text-on-surface">Pesanan Aktif</h2>
-                                <span className="font-label-md text-label-md text-secondary bg-secondary-fixed/40 px-2 py-0.5 rounded-lg">
-                                    {serviceMeta[service].reference}
-                                </span>
+                                <h2 className="font-headline-sm text-headline-sm text-on-surface">Pesanan</h2>
+                                {service === 'dine-in' ? (
+                                    <select
+                                        aria-label="Nomor meja"
+                                        disabled={paying !== null}
+                                        className="rounded-lg bg-primary-fixed text-primary font-semibold text-sm px-3 py-2 border border-primary-fixed-dim"
+                                        value={table}
+                                        onChange={(event) => setTable(event.target.value)}
+                                    >
+                                        {tables.map((name) => (
+                                            <option key={name} value={name}>
+                                                {name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <span className="text-sm font-semibold text-primary-container">{reference}</span>
+                                )}
                             </div>
                             {/* Itemized Cart Rows */}
                             <div className="divide-y divide-surface-container border-t border-b border-surface-container overflow-y-auto">
@@ -492,7 +475,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                             shopping_cart
                                         </span>
                                         <p className="font-body-sm text-body-sm text-on-surface-variant">
-                                            Belum ada item. Pilih menu di katalog untuk memulai pesanan.
+                                            Pilih menu untuk memulai pesanan.
                                         </p>
                                     </div>
                                 ) : (
@@ -552,7 +535,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                     <span>{formatRupiah(subtotal)}</span>
                                 </div>
                                 <div className="flex justify-between font-body-sm text-body-sm text-on-surface-variant tabular-nums">
-                                    <span>PB1 &amp; Potongan dihitung otomatis saat bayar</span>
+                                    <span>Pajak dan potongan dihitung saat bayar</span>
                                 </div>
                                 <div className="pt-2 mt-1 border-t border-primary-fixed-dim/60 flex justify-between items-center">
                                     <span className="font-title-md text-title-md text-on-primary-fixed">
@@ -613,7 +596,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                     onClose={closeQris}
                     onReceiptClosed={reopenLastReceipt}
                     reopenSignal={reopenReceipt}
-                    serviceIdentifier={serviceMeta[service].reference}
+                    serviceIdentifier={reference}
                     total={subtotal}
                 />
             )}
@@ -624,7 +607,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                     cashierName={cashierName}
                     onClose={closeReceipt}
                     receipt={receipt}
-                    reference={serviceMeta[service].reference}
+                    reference={reference}
                 />
             )}
         </div>

@@ -40,7 +40,7 @@ func CashierPIN(r *web.Request) *web.Response {
 
 	cashier, err := actions.AuthenticateCashierPIN(r, tenant.ID, form.CashierID, form.PIN)
 	if err != nil {
-		notePINRejected(r, err)
+		NotePINRejected(r, form.CashierID.String(), err)
 
 		return web.Fail(err)
 	}

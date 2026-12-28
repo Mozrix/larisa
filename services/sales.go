@@ -39,8 +39,8 @@ func Orders(ctx context.Context, tenantID uuid.UUID, filters OrderFilters) ([]mo
 	if filters.Status != "" {
 		query = query.WhereEq("status", filters.Status)
 	}
-	if filters.Q != "" {
-		query = query.WhereLike("order_number", "%"+filters.Q+"%", false)
+	if term := boundedFilter(filters.Q); term != "" {
+		query = query.WhereLike("order_number", "%"+escapeLike(term)+"%", false)
 	}
 
 	rows, err := query.Latest("ordered_at").Limit(orderHistoryLimit).Get(ctx)

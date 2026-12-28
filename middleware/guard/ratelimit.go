@@ -2,6 +2,9 @@ package guard
 
 import (
 	"net/http"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"go.laravel.com/web"
 
@@ -43,11 +46,44 @@ func (NoteRateLimited) Handle(r *web.Request, next web.Next) *web.Response {
 // header cannot bloat a row.
 func userAgent(r *web.Request) string {
 	const maxUserAgent = 500
+	return sanitizeAuditField(r.Header.Get("User-Agent"), maxUserAgent)
+}
 
-	agent := r.Header.Get("User-Agent")
-	if len(agent) > maxUserAgent {
-		return agent[:maxUserAgent]
+// sanitizeAuditField cleans control characters rejected by PostgreSQL TEXT or
+// usable for log spoofing and stops on a valid UTF-8 rune boundary within maxBytes.
+func sanitizeAuditField(s string, maxBytes int) string {
+	if maxBytes <= 0 || s == "" {
+		return ""
 	}
 
-	return agent
+	initialCap := len(s)
+	if initialCap > maxBytes {
+		initialCap = maxBytes
+	}
+
+	var b strings.Builder
+	b.Grow(initialCap)
+
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+
+		// Drop invalid single-byte sequences while keeping valid U+FFFD (3 bytes).
+		if r == utf8.RuneError && size == 1 {
+			continue
+		}
+		if r == '\r' || r == '\n' || r == '\t' {
+			r = ' '
+		} else if unicode.IsControl(r) {
+			continue
+		}
+
+		outLen := utf8.RuneLen(r)
+		if outLen < 0 || b.Len()+outLen > maxBytes {
+			break
+		}
+		b.WriteRune(r)
+	}
+
+	return b.String()
 }

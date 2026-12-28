@@ -270,9 +270,13 @@ type CashierLocked struct {
 }
 
 func (e CashierLocked) Error() string {
-	return "Kasir terkunci sementara. Coba lagi pukul " + e.Until.Format("15:04") + "."
+	return "Kasir terkunci sementara. Coba lagi pukul " + e.Until.In(wib).Format("15:04") + " WIB."
 }
 
 func (CashierLocked) StatusCode() int {
-	return http.StatusLocked
+	return http.StatusTooManyRequests
+}
+
+func (e CashierLocked) Header() http.Header {
+	return retryAfterHeader(secondsUntil(time.Now(), e.Until))
 }

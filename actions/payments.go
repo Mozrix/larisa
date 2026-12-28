@@ -721,7 +721,7 @@ func settle(ctx context.Context, intent *models.PaymentIntent, by models.Verifie
 
 	short, err := SettleOrder(ctx, *intent.TenantID, *intent.OrderID, by == models.VerifiedWebhook)
 	if err != nil {
-		return err
+		return stockConflict(err)
 	}
 	if short {
 		if _, err := db.Exec(ctx,
@@ -927,6 +927,14 @@ func ReceiveNotification(ctx context.Context, input NotificationInput) (Notifica
 		}
 
 		if err := settle(ctx, &intent, models.VerifiedWebhook, note.ReceivedAt); err != nil {
+			// The charge left PENDING under us: a manual confirm won the race, the
+			// buyer paid twice, or the draft was cancelled. Keep the notification
+			// row for reconciliation instead of rolling the whole webhook back.
+			var missing ErrDraftOrderMissing
+			if errors.Is(err, ErrIntentNotPending) || errors.As(err, &missing) {
+				return nil
+			}
+
 			return err
 		}
 		if _, err := db.Exec(ctx,
@@ -1009,6 +1017,10 @@ func matchByAmount(ctx context.Context, paid *numeric.Decimal, tenantID *uuid.UU
 		WhereGt("expires_at", date.Now(ctx).Add(-notificationMatchWindow))
 	if tenantID != nil {
 		query = query.WhereEq("tenant_id", *tenantID)
+	} else {
+		// A billing listener carries no tenant, so it may only ever match a
+		// platform subscription invoice, never another shop's counter charge.
+		query = query.WhereEq("type", models.IntentSubscription).WhereNull("order_id")
 	}
 
 	intent, err := query.OrderByDesc("created_at").First[models.PaymentIntent](ctx)

@@ -11,7 +11,11 @@ type SubscriptionDialogProps = {
 
 const tierOptions: { value: SubscriptionTier; label: string; hint: string }[] = [
     { value: 'PRO', label: 'Pro — Rp 30.000/bln', hint: 'Gudang, HPP, & laporan keuangan.' },
-    { value: 'PREMIUM', label: 'Premium — Rp 80.000/bln', hint: 'Semua fitur Pro plus auto-sync ojol & pairing.' },
+    {
+        value: 'PREMIUM',
+        label: 'Premium — Rp 80.000/bln',
+        hint: 'Semua fitur Pro, sinkronisasi ojol, dan pairing aplikasi.',
+    },
 ];
 
 const statusOptions: { value: TenantStatus; label: string }[] = [
@@ -44,7 +48,7 @@ export default function SubscriptionDialog({ tenant, onClose }: SubscriptionDial
                 },
                 onError: (errors: Record<string, string>) => {
                     setSaving(false);
-                    setError(Object.values(errors)[0] ?? 'Langganan tenant tidak dapat disimpan.');
+                    setError(Object.values(errors)[0] ?? 'Perubahan belum tersimpan. Silakan coba lagi.');
                 },
             },
         );
@@ -54,13 +58,13 @@ export default function SubscriptionDialog({ tenant, onClose }: SubscriptionDial
         <Dialog
             description={`${tenant.business_name}${tenant.owner_name ? ` • ${tenant.owner_name}` : ''}`}
             icon="workspace_premium"
-            title="Ubah Paket & Status Tenant"
+            title="Kelola langganan"
             onClose={onClose}
         >
             <div className="space-y-4">
                 <div>
                     <label className="block font-label-lg text-label-lg text-on-surface mb-1.5" htmlFor="tenant-tier">
-                        Paket Langganan
+                        Paket langganan
                     </label>
                     <select
                         className="w-full h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface focus:border-primary-container focus:ring-2 focus:ring-primary-container/15 focus:outline-none"
@@ -80,7 +84,7 @@ export default function SubscriptionDialog({ tenant, onClose }: SubscriptionDial
                 </div>
                 <div>
                     <label className="block font-label-lg text-label-lg text-on-surface mb-1.5" htmlFor="tenant-status">
-                        Status Tenant
+                        Status toko
                     </label>
                     <select
                         className="w-full h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface focus:border-primary-container focus:ring-2 focus:ring-primary-container/15 focus:outline-none"
@@ -95,7 +99,9 @@ export default function SubscriptionDialog({ tenant, onClose }: SubscriptionDial
                         ))}
                     </select>
                     <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
-                        Tenant ditangguhkan tidak dapat membuka halaman toko maupun memanggil API.
+                        {status === 'SUSPENDED'
+                            ? 'Penangguhan memblokir akses toko dan API.'
+                            : 'Pemilik dapat mengatur ulang kata sandi lewat email.'}
                     </p>
                 </div>
                 {error !== null && (
@@ -120,7 +126,7 @@ export default function SubscriptionDialog({ tenant, onClose }: SubscriptionDial
                         type="button"
                         onClick={() => submit()}
                     >
-                        {saving ? 'Menyimpan...' : 'Simpan Langganan'}
+                        {saving ? 'Menyimpan...' : 'Simpan perubahan'}
                     </button>
                 </div>
             </div>

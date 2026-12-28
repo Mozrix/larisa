@@ -1,7 +1,10 @@
 package authn
 
 import (
+	"net/http"
 	"time"
+
+	"uuid"
 
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -30,7 +33,7 @@ func (f *RegisterForm) Rules() validation.Rules {
 		rule.Field(&f.BusinessName, rule.Required, rule.Max(150)),
 		rule.Field(&f.FullName, rule.Required, rule.Max(120)),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(150), model.Unique[models.User]("email")),
-		rule.Field(&f.Password, rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
+		rule.Field(&f.Password, rule.Required, rule.Min(8), rule.Max(72), hash.Password, rule.Confirmed),
 	)
 }
 
@@ -59,7 +62,9 @@ type meResponse struct {
 	Plan   models.Plan  `json:"plan"`
 }
 
-// Store registers a new tenant and its owner account, then signs the owner in.
+// Store registers a new tenant and its owner account, then starts the email
+// OTP challenge. No bearer token is issued until the address is verified, so
+// this endpoint cannot skip the verification gate the web sign-up enforces.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[RegisterForm]()
 	if err != nil {
@@ -71,7 +76,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	tenant, user, err := actions.RegisterTenant(r, actions.NewTenant{
+	_, user, err := actions.RegisterTenant(r, actions.NewTenant{
 		BusinessName: form.BusinessName,
 		FullName:     form.FullName,
 		Email:        form.Email,
@@ -84,7 +89,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return api.Created(sessionForUser(r, &user, &tenant, sessionTTL))
+	if _, guard := startAPIChallenge(r, &user, actions.OTPPurposeRegister); guard != nil {
+		return guard
+	}
+
+	return api.Accepted(otpChallengeMessage)
 }
 
 // Login exchanges an email and password for a bearer token.
@@ -118,11 +127,26 @@ func Login(r *web.Request) *web.Response {
 		return api.Forbidden(suspendedMessage)
 	}
 
+	if user.EmailVerifiedAt == nil {
+		return loginChallenge(r, &user, actions.OTPPurposeRegister)
+	}
+	if services.From(r).OTPLoginEnabled {
+		return loginChallenge(r, &user, actions.OTPPurposeLogin)
+	}
+
 	return api.OK(sessionForUser(r, &user, &tenant, sessionTTL))
 }
 
-// Logout is a no-op for stateless tokens; clients discard the token.
-func Logout(*web.Request) *web.Response {
+// Logout revokes the recorded session the bearer token is bound to, so a token
+// replayed after sign-out is refused. A token minted without a session id has
+// nothing to revoke and is answered like a clean sign-out.
+func Logout(r *web.Request) *web.Response {
+	if id := SessionID(r.Context()); id != uuid.Nil() {
+		if err := security.RevokeSession(r.Context(), id); err != nil {
+			return web.Fail(err)
+		}
+	}
+
 	return web.NoContent()
 }
 
@@ -202,6 +226,35 @@ func signedToken(r *web.Request, user *models.User, tenant *models.Tenant, ttl t
 	}
 
 	return signed
+}
+
+// otpChallengeMessage answers a sign-in whose account still owes an OTP. It
+// names no address and carries no token, so every account reads the same.
+const otpChallengeMessage = "Kode OTP 6 digit sudah dikirim ke email Anda. Verifikasi email sebelum masuk."
+
+// loginChallenge sends a code for a sign-in that still owes an OTP and answers
+// 403 without session material, so the caller must finish the challenge first.
+func loginChallenge(r *web.Request, user *models.User, purpose string) *web.Response {
+	if _, guard := startAPIChallenge(r, user, purpose); guard != nil {
+		return guard
+	}
+
+	return api.Forbidden(otpChallengeMessage)
+}
+
+// startAPIChallenge mails a fresh code for an unverified sign-up or a login
+// that requires 2FA. A reused code inside the cooldown counts as delivered; a
+// mail failure answers 503 instead of pretending the code went out.
+func startAPIChallenge(r *web.Request, user *models.User, purpose string) (bool, *web.Response) {
+	result, guard := issueOTPChallenge(r, user, purpose)
+	if guard != nil {
+		return false, guard
+	}
+	if result.outcome == otpMailFailed {
+		return false, web.Abortf(http.StatusServiceUnavailable, "Gagal mengirim kode OTP. Silakan coba lagi.")
+	}
+
+	return result.outcome != otpRecentlySent, nil
 }
 
 // resolvePlan composes the tenant's tier with the caller's role so the returned

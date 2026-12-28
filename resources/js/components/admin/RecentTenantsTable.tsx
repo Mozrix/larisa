@@ -6,25 +6,25 @@ export default function RecentTenantsTable({ tenants }: { tenants: AdminTenant[]
     return (
         <section className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-outline-variant bg-surface-container-low">
-                <h2 className="font-title-md text-title-md text-on-surface">Tenant Terbaru</h2>
+                <h2 className="font-title-md text-title-md text-on-surface">Toko terbaru</h2>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    UMKM yang bergabung terakhir di platform.
+                    Diurutkan berdasarkan tanggal bergabung.
                 </p>
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="bg-surface-container-low border-b border-outline-variant">
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
-                                Toko &amp; Owner
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
+                                Toko dan pemilik
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
                                 Paket
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
                                 Status
                             </th>
-                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant uppercase">
+                            <th className="py-3 px-6 font-label-sm text-label-sm text-on-surface-variant font-semibold">
                                 Bergabung
                             </th>
                         </tr>
@@ -37,7 +37,7 @@ export default function RecentTenantsTable({ tenants }: { tenants: AdminTenant[]
                                         {tenant.business_name}
                                     </div>
                                     <div className="font-label-sm text-label-sm text-on-surface-variant">
-                                        {tenant.owner_name ?? 'Tanpa owner'}
+                                        {tenant.owner_name ?? 'Pemilik belum terdaftar'}
                                     </div>
                                 </td>
                                 <td className="py-4 px-6">
@@ -54,10 +54,10 @@ export default function RecentTenantsTable({ tenants }: { tenants: AdminTenant[]
                         {tenants.length === 0 && (
                             <tr>
                                 <td
-                                    className="py-8 px-6 text-center font-body-sm text-body-sm text-on-surface-variant"
+                                    className="py-10 px-6 text-center font-body-sm text-body-sm text-on-surface-variant"
                                     colSpan={4}
                                 >
-                                    Belum ada tenant terdaftar.
+                                    Belum ada toko terdaftar.
                                 </td>
                             </tr>
                         )}

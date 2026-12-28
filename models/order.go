@@ -66,6 +66,7 @@ type Order struct {
 	PaymentMethod      PaymentMethod    `json:"payment_method" db:",default"`
 	CashReceived       *numeric.Decimal `json:"cash_received"`
 	OrderedAt          time.Time        `json:"ordered_at" db:",default"`
+	PaidAt             *time.Time       `json:"paid_at"`
 }
 
 func (Order) TableName() string {

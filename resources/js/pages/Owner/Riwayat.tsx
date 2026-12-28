@@ -83,6 +83,7 @@ const Riwayat: ResolvedComponent = ({ orders, filters }: Props) => {
     const [query, setQuery] = useState(filters.q);
     const [toast, setToast] = useState<string | null>(null);
     const [voiding, setVoiding] = useState<string | null>(null);
+    const [settling, setSettling] = useState<string | null>(null);
     const ojolConnected = usePage<PageProps>().props.auth?.plan.ojol_sync === true;
 
     // The status filter lives in the URL, so the server sends only the rows the
@@ -113,6 +114,9 @@ const Riwayat: ResolvedComponent = ({ orders, filters }: Props) => {
     }
 
     function voidOrder(row: Row) {
+        if (settling !== null) {
+            return;
+        }
         setVoiding(row.id);
         router.post(
             `/riwayat/${row.id}/void`,
@@ -122,6 +126,24 @@ const Riwayat: ResolvedComponent = ({ orders, filters }: Props) => {
                 onError: (errors: Record<string, string>) =>
                     setToast(Object.values(errors)[0] ?? 'Pesanan ini tidak dapat dibatalkan.'),
                 onFinish: () => setVoiding(null),
+            },
+        );
+    }
+
+    function settleOrder(row: Row) {
+        if (settling !== null) {
+            return;
+        }
+        setSettling(row.id);
+        router.post(
+            `/cashier/orders/${row.id}/settle`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setToast(`Pesanan ${row.invoice} dilunasi.`),
+                onError: (errors: Record<string, string>) =>
+                    setToast(Object.values(errors)[0] ?? 'Pesanan ini tidak dapat dilunasi.'),
+                onFinish: () => setSettling(null),
             },
         );
     }
@@ -370,9 +392,22 @@ const Riwayat: ResolvedComponent = ({ orders, filters }: Props) => {
                                             </button>
                                             {order.status === 'PENDING_PAYMENT' && (
                                                 <button
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-60"
+                                                    type="button"
+                                                    disabled={settling === order.id || voiding !== null}
+                                                    onClick={() => settleOrder(order)}
+                                                >
+                                                    <span className="material-symbols-outlined text-[16px]">
+                                                        {settling === order.id ? 'hourglass_top' : 'payments'}
+                                                    </span>
+                                                    {settling === order.id ? 'Memproses...' : 'Lunasi'}
+                                                </button>
+                                            )}
+                                            {order.status === 'PENDING_PAYMENT' && (
+                                                <button
                                                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-error-container text-on-error-container font-label-md text-label-md hover:bg-error/20 active:scale-95 transition-all disabled:opacity-60"
                                                     type="button"
-                                                    disabled={voiding === order.id}
+                                                    disabled={voiding === order.id || settling !== null}
                                                     onClick={() => voidOrder(order)}
                                                 >
                                                     <span className="material-symbols-outlined text-[16px]">undo</span>

@@ -17,6 +17,16 @@ import (
 	"app/handlers/authn"
 	"app/models"
 	"app/services"
+	"app/support/api"
+)
+
+const (
+	// maxMoney matches the numeric(12,2) money columns so an oversized price
+	// fails validation instead of a database overflow.
+	maxMoney = 9999999999.99
+	// maxImageURLLength caps an inline data URI at roughly 500 KB.
+	maxImageURLLength = 500_000
+	imageURLPattern   = `^(https?://[^\s]+|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$`
 )
 
 type StoreProduct struct {
@@ -32,9 +42,10 @@ func (f *StoreProduct) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Category, rule.Max(60)),
 		rule.Field(&f.Name, rule.Required, rule.Max(150)),
-		rule.Field(&f.ImageURL, rule.Max(2_000_000)),
-		rule.Field(&f.SellingPrice, rule.Required, rule.Min(0)),
-		rule.Field(&f.HPPAmount, rule.Required, rule.Min(0)),
+		rule.Field(&f.ImageURL, rule.Max(maxImageURLLength),
+			rule.When(f.ImageURL != "", rule.Regex(imageURLPattern))),
+		rule.Field(&f.SellingPrice, rule.Required, rule.Min(0), rule.Max(maxMoney)),
+		rule.Field(&f.HPPAmount, rule.Required, rule.Min(0), rule.Max(maxMoney)),
 	)
 }
 
@@ -48,12 +59,15 @@ type UpdateProduct struct {
 }
 
 func (f *UpdateProduct) Rules() validation.Rules {
+	image, _ := f.ImageURL.Get()
+
 	return validation.For(f,
 		rule.Field(&f.Category, rule.Max(60)),
 		rule.Field(&f.Name, rule.Max(150)),
-		rule.Field(&f.ImageURL, rule.Max(2_000_000)),
-		rule.Field(&f.SellingPrice, rule.Min(0)),
-		rule.Field(&f.HPPAmount, rule.Min(0)),
+		rule.Field(&f.ImageURL, rule.Max(maxImageURLLength),
+			rule.When(image != "", rule.Regex(imageURLPattern))),
+		rule.Field(&f.SellingPrice, rule.Min(0), rule.Max(maxMoney)),
+		rule.Field(&f.HPPAmount, rule.Min(0), rule.Max(maxMoney)),
 	)
 }
 
@@ -126,7 +140,7 @@ func Store(r *web.Request) *web.Response {
 		IsActive:     form.IsActive,
 	})
 	if err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	return web.Created(product)
@@ -148,7 +162,7 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	if err := actions.UpdateProduct(r, &product, productUpdate(form)); err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	return web.JSON(product)
@@ -242,7 +256,7 @@ func StorePage(r *web.Request) *web.Response {
 		HPPAmount:    form.HPPAmount,
 		IsActive:     form.IsActive,
 	}); err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	inertia.Flash(r, "success", "Produk "+form.Name+" ditambahkan.")
@@ -265,7 +279,7 @@ func UpdatePage(r *web.Request) *web.Response {
 	}
 
 	if err := actions.UpdateProduct(r, &product, productUpdate(form)); err != nil {
-		return web.Fail(err)
+		return api.Fail(err)
 	}
 
 	inertia.Flash(r, "success", "Perubahan produk disimpan.")

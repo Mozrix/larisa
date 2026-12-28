@@ -7,6 +7,7 @@ import { qrisImage } from '@/shared/lib/qris';
 
 type Props = {
     tier: string;
+    trialDays?: number;
     expiresAt: string | null;
     billing: BillingStatus;
 };
@@ -16,6 +17,7 @@ type Plan = {
     label: string;
     price: string;
     benefits: string[];
+    icons: string[];
 };
 
 const plans: Plan[] = [
@@ -23,13 +25,20 @@ const plans: Plan[] = [
         tier: 'PRO',
         label: 'Pro',
         price: '30000',
-        benefits: ['Semua fitur Free', 'Gudang bahan baku & resep', 'Lapkeu & laba bersih', 'Riwayat pesanan & void'],
+        icons: ['point_of_sale', 'inventory_2', 'monitoring', 'receipt_long'],
+        benefits: [
+            'Kasir PIN dan semua fitur Gratis',
+            'Stok bahan dan resep',
+            'Laporan laba bersih',
+            'Riwayat dan pembatalan pesanan',
+        ],
     },
     {
         tier: 'PREMIUM',
         label: 'Premium',
         price: '80000',
-        benefits: ['Semua fitur Pro', 'Device pairing kasir', 'Sinkronisasi ojol', 'Dukungan prioritas'],
+        icons: ['verified', 'devices', 'sync', 'support_agent'],
+        benefits: ['Semua fitur Pro', 'Hubungkan HP kasir', 'Sinkronisasi pesanan ojol', 'Dukungan prioritas'],
     },
 ];
 
@@ -45,7 +54,7 @@ function isUnexpired(intent: PaymentIntent | null): boolean {
 // benefits first, "Lanjut" opens an invoice priced by the server and paid with
 // the platform admin QRIS, and the panel polls it until the listener matches the
 // transfer. The invoice carries no unique code: the owner pays the plan price.
-export default function BillingCard({ tier, expiresAt, billing }: Props) {
+export default function BillingCard({ tier, expiresAt, billing, trialDays }: Props) {
     const page = usePage<PageProps & { billing?: BillingStatus }>();
     const [selected, setSelected] = useState<Plan | null>(null);
     const [invoice, setInvoice] = useState<PaymentIntent | null>(null);
@@ -165,7 +174,9 @@ export default function BillingCard({ tier, expiresAt, billing }: Props) {
             {
                 preserveScroll: true,
                 onError: (errors: Record<string, string>) => {
-                    const first = Object.values(errors).find((message) => typeof message === 'string' && message !== '');
+                    const first = Object.values(errors).find(
+                        (message) => typeof message === 'string' && message !== '',
+                    );
                     setError(first ?? 'Gagal membuat tagihan langganan.');
                     setSelected(null);
                 },
@@ -176,14 +187,25 @@ export default function BillingCard({ tier, expiresAt, billing }: Props) {
 
     return (
         <section className="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col gap-4">
-            <div>
-                <h2 className="font-headline-sm text-headline-sm text-on-surface">Langganan Larisa</h2>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                    Paket aktif: <span className="font-label-lg text-label-lg text-on-surface">{currentTier}</span> •
-                    Berlaku sampai {expiryLabel}
-                </p>
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-primary-container p-5 text-on-primary">
+                <span className="material-symbols-outlined rounded-lg bg-white/10 p-3">workspace_premium</span>
+                <div>
+                    <h2 className="text-lg font-semibold">
+                        {trialDays !== undefined
+                            ? 'Uji coba Premium'
+                            : currentTier === 'FREE'
+                              ? 'Paket Gratis'
+                              : currentTier === 'PRO'
+                                ? 'Paket Pro'
+                                : 'Paket Premium'}
+                    </h2>
+                    {trialDays !== undefined ? (
+                        <p className="text-sm">{trialDays} hari tersisa</p>
+                    ) : (
+                        expiresAt && <p className="text-sm">Berlaku hingga {expiryLabel}</p>
+                    )}
+                </div>
             </div>
-
             {error !== null && (
                 <div
                     className="rounded-lg border border-error/40 bg-error-container px-4 py-2.5 font-body-sm text-body-sm text-on-error-container"
@@ -193,23 +215,48 @@ export default function BillingCard({ tier, expiresAt, billing }: Props) {
                 </div>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-5 md:grid-cols-2">
                 {plans.map((plan) => (
-                    <button
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container transition-colors duration-150 active:scale-[0.98] disabled:opacity-60"
-                        disabled={busy || pending}
+                    <article
                         key={plan.tier}
-                        type="button"
-                        onClick={() => {
-                            setError(null);
-                            setSelected(plan);
-                        }}
+                        className="flex flex-col rounded-2xl border border-outline-variant p-5 sm:p-6 transition-colors hover:border-primary-container"
                     >
-                        <span>Berlangganan {plan.label}</span>
-                        <span className="font-body-sm text-body-sm text-on-surface-variant tabular-nums">
-                            {formatRupiah(toNumber(plan.price))} / bln
-                        </span>
-                    </button>
+                        <div className="flex items-center gap-3">
+                            <span
+                                className={`material-symbols-outlined rounded-lg p-3 ${plan.tier === 'PRO' ? 'bg-primary-fixed text-on-primary-fixed' : 'bg-amber-100 text-amber-900'}`}
+                            >
+                                {plan.tier === 'PRO' ? 'storefront' : 'diamond'}
+                            </span>
+                            <h3 className="font-headline-sm text-headline-sm">{plan.label}</h3>
+                        </div>
+                        <p className="my-5 text-sm text-on-surface-variant">
+                            <strong className="text-2xl text-on-surface">{formatRupiah(plan.price)}</strong> / bulan
+                        </p>
+                        <ul className="mb-6 flex-1 space-y-3 border-t border-outline-variant pt-5">
+                            {plan.benefits.map((benefit, index) => (
+                                <li key={benefit} className="flex items-center gap-3 text-sm">
+                                    <span
+                                        aria-hidden="true"
+                                        className={`material-symbols-outlined rounded-lg p-2 ${['bg-sky-100 text-sky-800', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800', 'bg-violet-100 text-violet-800'][index]}`}
+                                    >
+                                        {plan.icons[index]}
+                                    </span>
+                                    {benefit}
+                                </li>
+                            ))}
+                        </ul>
+                        <button
+                            className="rounded-lg bg-primary-container text-on-primary py-3 font-semibold text-sm hover:bg-primary disabled:opacity-50"
+                            disabled={busy || pending}
+                            type="button"
+                            onClick={() => {
+                                setError(null);
+                                setSelected(plan);
+                            }}
+                        >
+                            Pilih {plan.label}
+                        </button>
+                    </article>
                 ))}
             </div>
 

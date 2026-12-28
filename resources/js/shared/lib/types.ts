@@ -166,6 +166,7 @@ export interface Order {
     promo_subsidy: string;
     net_payout: string;
     ordered_at: string;
+    paid_at: string | null;
 }
 
 export interface OrderItem {
@@ -403,7 +404,22 @@ export interface AdminSessionFilters {
     q: string;
 }
 
-export type SecurityEventType = 'LOGIN_FAILED' | 'PIN_LOCKOUT' | 'RATE_LIMITED' | 'SQLI_SUSPECT';
+// securityTypes are the audit event types the console can filter by. Each is a
+// string of its own, so adding one here cannot pass a misspelt type to the
+// server.
+export const securityEventTypes = [
+    'LOGIN_FAILED',
+    'PIN_LOCKOUT',
+    'RATE_LIMITED',
+    'SQLI_SUSPECT',
+    'PASSWORD_RESET',
+    'PASSWORD_RESET_COMPLETED',
+    'OTP_SENT',
+    'OTP_FAILED',
+    'OTP_LOCKOUT',
+] as const;
+
+export type SecurityEventType = (typeof securityEventTypes)[number];
 
 // AdminSecurityLog is one audit row: a failed sign-in, a PIN lockout, a
 // throttled client, or an SQL-injection probe.

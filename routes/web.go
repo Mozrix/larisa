@@ -21,7 +21,9 @@ import (
 	"app/handlers/devicepairings"
 	"app/handlers/opnames"
 	"app/handlers/orders"
+	"app/handlers/ordersettlements"
 	"app/handlers/ordervoids"
+	"app/handlers/passwordresets"
 	"app/handlers/paymentconfigs"
 	"app/handlers/payments"
 	"app/handlers/pos"
@@ -58,6 +60,28 @@ func Web(route *routing.Router, cfg *config.Config) {
 	guest.Post("/register", authn.StoreRegister).
 		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(5))
 
+	// The OTP pages sit outside the guest group: the account is parked in the
+	// session as pending, not signed in, until the six-digit code is accepted.
+	route.Get("/verify-otp", authn.ShowVerifyOTP).
+		WithHead(head.Head{Title: "Verifikasi Email — Larisa (Laba Riil Usaha)", TitleTemplate: "%s"})
+	route.Post("/verify-otp", authn.StoreVerifyOTP).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(10).WithBucket("verify-otp"))
+	route.Post("/resend-otp", authn.ResendOTP).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(5).WithBucket("resend-otp"))
+
+	// A reset is self-service through email: the link's token is parked in the
+	// session and the URL is stripped, while the throttles keep a guessed token
+	// from being ground down through either page. The admin console has no reset
+	// path.
+	route.Get("/forgot-password", passwordresets.ShowForgot).
+		WithHead(head.Head{Title: "Lupa Kata Sandi — Larisa (Laba Riil Usaha)", TitleTemplate: "%s"})
+	route.Post("/forgot-password", passwordresets.SendResetLink).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(5).WithBucket("forgot-password"))
+	route.Get("/reset-password", passwordresets.ShowReset).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(20).WithBucket("reset-password-page"))
+	route.Post("/reset-password", passwordresets.UpdateReset).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(10).WithBucket("reset-password"))
+
 	// A terminal proves the shop with its terminal token and the cashier with a
 	// six-digit PIN, then keeps the shift in the session.
 	route.Post("/pos/terminal/shift", authn.StoreShift).
@@ -65,7 +89,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	// Everything below needs a signed-in user; WebTenant resolves that user's
 	// tenant so the page handlers and the RBAC gates read the same tenant.
-	secured := route.Middleware(auth.Authenticate{}, authn.WebTenant{})
+	secured := route.Middleware(auth.Authenticate{}, authn.WebTenant{}, authn.RequireVerified{})
 
 	secured.Post("/logout", authn.DestroySession)
 
@@ -136,6 +160,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Middleware(pos.ShiftLocked{}).
 		WithHead(head.Head{Title: "Larisa — Kasir POS", TitleTemplate: "%s"})
 	secured.Post("/cashier/orders", orders.StorePage).Middleware(pos.ShiftLocked{})
+	secured.Post("/cashier/orders/{order}/settle", ordersettlements.StorePage).
+		Middleware(pos.ShiftLocked{}, authn.Roles{Names: []models.Role{models.RoleOwner, models.RoleCashier}})
 
 	// QRIS at the counter lives on the session routes, not on the stateless API:
 	// the browser keeps its cookie and CSRF, and the amount is priced from the
@@ -147,7 +173,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	secured.Get("/cashier/lock", pos.Lock).
 		WithHead(head.Head{Title: "Larisa — Kunci Shift Kasir", TitleTemplate: "%s"})
-	secured.Post("/cashier/unlock", pos.Unlock)
+	secured.Post("/cashier/unlock", pos.Unlock).
+		Middleware(guard.NoteRateLimited{}, middleware.ThrottlePerMinute(20).WithBucket("cashier-unlock"))
 
 	// The cashier screens read the outlet and the cashier from the session, never
 	// from the request, so one cashier never sees another's shift or another

@@ -43,9 +43,15 @@ function escapeXml(value: string): string {
     });
 }
 
+// isSafeImageSource accepts only an http(s) URL or an inline raster data URI,
+// so a stored javascript: or SVG payload never reaches an <img src>.
+function isSafeImageSource(value: string): boolean {
+    return /^https?:\/\//i.test(value) || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(value);
+}
+
 export function productImage(imageUrl: string | null | undefined, name: string): string {
-    if (typeof imageUrl === 'string' && imageUrl.trim() !== '') {
-        return imageUrl;
+    if (typeof imageUrl === 'string' && imageUrl.trim() !== '' && isSafeImageSource(imageUrl.trim())) {
+        return imageUrl.trim();
     }
 
     const palette = paletteFor(name);

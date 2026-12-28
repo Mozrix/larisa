@@ -67,7 +67,7 @@ export default function TerminalTokenCard({
                         id="terminal-url"
                         title={terminalUrl ?? 'Token belum dibuat pada sesi ini'}
                     >
-                        {terminalUrl ?? 'https://<toko>/pos/terminal?terminal=••••••••'}
+                        {terminalUrl ?? 'https://<toko>/pos/terminal#terminal=••••••••'}
                     </div>
                     <p className="font-label-md text-label-md text-on-primary-fixed-variant">
                         {updatedLabel(updatedAt)}

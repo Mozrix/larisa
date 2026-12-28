@@ -1,3 +1,4 @@
+import HppCalculator from '@/components/catalog/HppCalculator';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { router, usePage } from '@inertiajs/react';
@@ -21,8 +22,10 @@ function fieldErrorsFrom(errors: Record<string, string>): Record<string, string[
     return Object.fromEntries(Object.entries(errors).map(([field, message]) => [field, [message]]));
 }
 
-const Produk: ResolvedComponent = ({ products }: Props) => {
+const Produk: ResolvedComponent = ({ products, materials }: Props) => {
     const canManage = usePage<PageProps>().props.auth?.plan.manage_products === true;
+    const [calculator, setCalculator] = useState(false);
+    const [estimate, setEstimate] = useState<{ cost: number; price: number }>();
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState('all');
     const [formOpen, setFormOpen] = useState(false);
@@ -77,6 +80,8 @@ const Produk: ResolvedComponent = ({ products }: Props) => {
             onSuccess: () => {
                 setSaving(false);
                 setFormOpen(false);
+                setCalculator(false);
+                setEstimate(undefined);
                 setEditing(null);
             },
             onError: (errors: Record<string, string>) => {
@@ -105,32 +110,37 @@ const Produk: ResolvedComponent = ({ products }: Props) => {
 
     return (
         <>
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <h1 className="font-headline-lg text-headline-lg text-on-surface">Manajemen Produk</h1>
-                    <div
-                        aria-label="Sub-navigasi Produk"
-                        className="inline-flex items-center p-1 bg-surface-container-low border border-outline-variant rounded-lg"
-                        role="tablist"
+            <div
+                className="flex flex-wrap gap-2 rounded-xl bg-surface-container-low p-1 w-fit"
+                role="group"
+                aria-label="Tampilan produk"
+            >
+                {['Menu', 'Kalkulator HPP'].map((label, i) => (
+                    <button
+                        key={label}
+                        type="button"
+                        aria-pressed={calculator === (i === 1)}
+                        onClick={() => setCalculator(i === 1)}
+                        className={`rounded-lg px-4 py-2 text-sm font-semibold ${calculator === (i === 1) ? 'bg-primary-container text-on-primary' : 'text-on-surface-variant hover:bg-surface-container-high'}`}
                     >
-                        <button
-                            aria-selected
-                            className="px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg"
-                            role="tab"
-                            type="button"
-                        >
-                            Menu
-                        </button>
-                        <button
-                            aria-selected={false}
-                            className="px-3.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg"
-                            role="tab"
-                            type="button"
-                        >
-                            Kalkulator HPP
-                        </button>
-                    </div>
-                </div>
+                        {label}
+                    </button>
+                ))}
+            </div>
+            <div hidden={!calculator}>
+                <HppCalculator
+                    materials={materials ?? []}
+                    onCreate={
+                        canManage
+                            ? (cost, price) => {
+                                  setEstimate({ cost, price });
+                                  openCreate();
+                              }
+                            : undefined
+                    }
+                />
+            </div>
+            <div hidden={calculator}>
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 sm:flex-initial">
                         <span className="material-symbols-outlined text-on-surface-variant text-[18px] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
@@ -160,7 +170,7 @@ const Produk: ResolvedComponent = ({ products }: Props) => {
                             type="button"
                             onClick={openCreate}
                         >
-                            <span>+ Tambah Produk Baru</span>
+                            <span>+ Tambah produk</span>
                         </button>
                     )}
                 </div>
@@ -173,16 +183,19 @@ const Produk: ResolvedComponent = ({ products }: Props) => {
                     {formError}
                 </div>
             )}
-            <ProductTable
-                canManage={canManage}
-                loading={false}
-                products={visibleProducts}
-                onDelete={(product) => removeProduct(product)}
-                onEdit={openEdit}
-                onToggleActive={(product) => toggleActive(product)}
-            />
+            {!calculator && (
+                <ProductTable
+                    canManage={canManage}
+                    loading={false}
+                    products={visibleProducts}
+                    onDelete={(product) => removeProduct(product)}
+                    onEdit={openEdit}
+                    onToggleActive={(product) => toggleActive(product)}
+                />
+            )}
             {formOpen && (
                 <ProductFormModal
+                    estimate={calculator ? estimate : undefined}
                     error={formError}
                     fieldErrors={fieldErrors}
                     product={editing}
@@ -196,7 +209,7 @@ const Produk: ResolvedComponent = ({ products }: Props) => {
 };
 
 Produk.layout = (page: ReactNode) => (
-    <OwnerLayout active="produk" section="Produk & HPP" title="Katalog Menu">
+    <OwnerLayout active="produk" section="Produk & HPP" title="Produk">
         {page}
     </OwnerLayout>
 );

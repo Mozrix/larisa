@@ -1,14 +1,12 @@
+import AuthBrand from '@/app/components/AuthBrand';
+import AuthNav from '@/app/components/AuthNav';
 import { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
 
-type Mode = 'owner' | 'cashier';
-
 export default function Login() {
-    const [mode, setMode] = useState<Mode>('owner');
     const [showPassword, setShowPassword] = useState(false);
     const form = useForm({ email: '', password: '' });
 
-    const ownerActive = mode === 'owner';
     const error = form.errors.email ?? form.errors.password ?? null;
 
     function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -22,25 +20,13 @@ export default function Login() {
     }
 
     return (
-        <div className="bg-background text-on-surface antialiased min-h-screen flex flex-col lg:flex-row">
+        <div className="login-shell bg-background text-on-surface antialiased min-h-screen flex flex-col lg:flex-row">
             {/* Left Editorial Panel (48% width on desktop) */}
-            <aside className="w-full lg:w-[48%] bg-primary-container text-on-primary botanical-backdrop relative flex flex-col justify-between p-8 sm:p-10 lg:p-12 lg:min-h-screen overflow-hidden">
+            <aside className="w-full lg:w-[48%] bg-primary text-on-primary botanical-backdrop relative flex flex-col justify-between p-5 lg:p-12 lg:min-h-screen overflow-hidden">
                 {/* Top Brand & Pill */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-on-primary/10 border border-on-primary/20 flex items-center justify-center">
-                            <span className="material-symbols-outlined text-on-primary text-[20px]">eco</span>
-                        </div>
-                        <span className="font-headline-md text-headline-md font-bold tracking-tight text-on-primary">
-                            Larisa
-                        </span>
-                    </div>
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md">
-                        Sistem Kontrol Laba UMKM
-                    </span>
-                </div>
+                <AuthBrand />
                 {/* Center Editorial Headline & Floating Mini-Card */}
-                <div className="relative z-10 my-10 lg:my-0 space-y-8 max-w-lg">
+                <div className="hidden lg:block relative z-10 my-10 lg:my-0 space-y-8 max-w-lg">
                     <h1 className="font-display-lg-mobile text-display-lg-mobile lg:font-display-lg lg:text-display-lg text-on-primary tracking-tight">
                         Pantau Stok Dapur dan Laba Bersih Riil dalam Satu Layar.
                     </h1>
@@ -54,7 +40,7 @@ export default function Login() {
                                     <span className="text-primary-container font-bold">Rp 1.798.000</span>
                                 </p>
                             </div>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container text-primary-container font-label-md text-label-md tabular-nums">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-fixed text-primary-container font-label-md text-label-md tabular-nums">
                                 <span className="material-symbols-outlined text-[15px]">trending_up</span>
                                 +52,1% Margin
                             </span>
@@ -76,15 +62,16 @@ export default function Login() {
                     </div>
                 </div>
                 {/* Bottom Testimonial Quote */}
-                <div className="relative z-10 pt-6 border-t border-on-primary/15 max-w-lg">
+                <div className="hidden lg:block relative z-10 pt-6 border-t border-on-primary/15 max-w-lg">
                     <p className="font-body-md text-body-md text-on-primary-container italic">
                         “Tidak ada lagi cerita ramai pesanan tapi modal habis tanpa sisa.”
                     </p>
                 </div>
             </aside>
             {/* Right Login Form Area (52% width on desktop) */}
-            <main className="w-full lg:w-[52%] bg-surface-container-low flex items-center justify-center p-6 sm:p-10 lg:p-12 min-h-[60vh] lg:min-h-screen">
-                <div className="w-full max-w-[440px] bg-surface-container-lowest rounded-xl border border-outline-variant p-7 sm:p-8 shadow-sm">
+            <main className="w-full lg:w-[52%] bg-primary-fixed flex items-center justify-center p-4 sm:p-10 lg:p-12 min-h-[60vh] lg:min-h-screen">
+                <div className="w-full max-w-[440px] bg-surface-container-lowest rounded-xl border border-outline-variant p-5 sm:p-8 shadow-sm">
+                    <AuthNav current="login" />
                     {/* Header */}
                     <div className="mb-6">
                         <h2 className="font-headline-md text-headline-md text-on-surface">Selamat Datang Kembali</h2>
@@ -92,43 +79,10 @@ export default function Login() {
                             Masuk ke akun usaha Anda untuk mengelola kasir dan laporan laba.
                         </p>
                     </div>
-                    {/* Role Mode Switcher Pill */}
-                    <div
-                        aria-label="Mode Masuk"
-                        className="grid grid-cols-2 p-1 rounded-lg bg-surface-container mb-6"
-                        role="tablist"
-                    >
-                        <button
-                            aria-selected={ownerActive}
-                            className={`py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-150 ${
-                                ownerActive
-                                    ? 'bg-surface-container-lowest text-primary-container shadow-sm'
-                                    : 'text-on-surface-variant hover:text-on-surface'
-                            }`}
-                            role="tab"
-                            type="button"
-                            onClick={() => setMode('owner')}
-                        >
-                            Pemilik / Admin
-                        </button>
-                        <button
-                            aria-selected={!ownerActive}
-                            className={`py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-150 ${
-                                !ownerActive
-                                    ? 'bg-surface-container-lowest text-primary-container shadow-sm'
-                                    : 'text-on-surface-variant hover:text-on-surface'
-                            }`}
-                            role="tab"
-                            type="button"
-                            onClick={() => setMode('cashier')}
-                        >
-                            Kasir (PIN Shift)
-                        </button>
-                    </div>
                     {/* Login Form */}
                     <form action="#" className="space-y-4" method="POST" onSubmit={handleSubmit}>
                         {/* Owner / Admin Fields */}
-                        <div className={ownerActive ? 'space-y-4' : 'space-y-4 hidden'}>
+                        <div className="space-y-4">
                             <div>
                                 <label
                                     className="block font-label-lg text-label-lg text-on-surface mb-1.5"
@@ -144,7 +98,6 @@ export default function Login() {
                                     required
                                     type="email"
                                     value={form.data.email}
-                                    disabled={!ownerActive}
                                     onChange={(event) => form.setData('email', event.target.value)}
                                 />
                             </div>
@@ -164,7 +117,6 @@ export default function Login() {
                                         required
                                         type={showPassword ? 'text' : 'password'}
                                         value={form.data.password}
-                                        disabled={!ownerActive}
                                         onChange={(event) => form.setData('password', event.target.value)}
                                     />
                                     <button
@@ -180,34 +132,22 @@ export default function Login() {
                                 </div>
                             </div>
                         </div>
-                        {/* Cashier PIN Fields (Hidden by default) */}
-                        <div className={ownerActive ? 'space-y-4 hidden' : 'space-y-4'}>
-                            <div className="rounded-lg border border-primary-fixed-dim bg-primary-fixed/40 px-3.5 py-3 font-body-sm text-body-sm text-on-primary-fixed-variant">
-                                Kasir masuk lewat Terminal POS dengan PIN shift. Minta pemilik usaha membuat token
-                                terminal, lalu buka halaman terminal.
-                            </div>
-                            <Link
-                                className="w-full h-11 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 flex items-center justify-center gap-2"
-                                href="/pos/terminal"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">point_of_sale</span>
-                                <span>Buka Terminal POS</span>
-                            </Link>
-                        </div>
-                        {/* Utility Row */}
-                        <div className="flex items-center justify-between pt-1">
+                        <div className="flex flex-wrap gap-2 items-center justify-between pt-1">
                             <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                                 <input
-                                    className="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container/20"
+                                    className="w-4 h-4 accent-primary-container rounded border-outline-variant text-primary-container focus:ring-primary-container/20"
                                     type="checkbox"
                                 />
                                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                                     Ingat sesi di perangkat ini
                                 </span>
                             </label>
-                            <a className="font-label-lg text-label-lg text-secondary hover:underline" href="#">
+                            <Link
+                                className="font-label-lg text-label-lg text-secondary hover:underline"
+                                href="/forgot-password"
+                            >
                                 Lupa kata sandi?
-                            </a>
+                            </Link>
                         </div>
                         {error && (
                             <div
@@ -221,7 +161,7 @@ export default function Login() {
                         <button
                             className="w-full h-11 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg font-semibold transition-colors duration-150 flex items-center justify-center gap-2 mt-2 disabled:opacity-70"
                             type="submit"
-                            disabled={form.processing || !ownerActive}
+                            disabled={form.processing}
                         >
                             <span>Masuk ke Dashboard</span>
                             <span

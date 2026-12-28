@@ -37,7 +37,7 @@ func database(ctx context.Context) error {
 		return err
 	}
 
-	adminEmail := "admin@larisa.test"
+	adminEmail := "mozrixxx@email.com"
 	if _, err := factories.User.Create(ctx, func(user *models.User) {
 		user.FullName = "Super Admin"
 		user.Email = &adminEmail

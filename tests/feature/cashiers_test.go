@@ -91,8 +91,11 @@ func TestOwnerRotatesTerminalTokenAndTerminalListsCashiers(t *testing.T) {
 	if len(first.TerminalToken) != 64 {
 		t.Fatalf("expected a 32-byte hex token, got %q", first.TerminalToken)
 	}
-	if !strings.Contains(first.TerminalURL, "/pos/terminal?terminal="+first.TerminalToken) {
-		t.Fatalf("expected the terminal URL to carry the token, got %q", first.TerminalURL)
+	if !strings.Contains(first.TerminalURL, "/pos/terminal#terminal="+first.TerminalToken) {
+		t.Fatalf("expected the terminal URL to carry the token in the fragment, got %q", first.TerminalURL)
+	}
+	if strings.Contains(first.TerminalURL, "?terminal=") {
+		t.Fatalf("terminal token must not ride in the query string, got %q", first.TerminalURL)
 	}
 
 	client.WithHeader("X-Terminal-Token", first.TerminalToken).
@@ -140,11 +143,14 @@ func TestCashierPINLocksAfterFiveFailures(t *testing.T) {
 		AssertOK().
 		AssertJSONPath("data.cashiers.0.pin_status", "LOCKED")
 
-	client.PostJSON("/api/v1/auth/cashier-pin", map[string]any{
+	locked := client.PostJSON("/api/v1/auth/cashier-pin", map[string]any{
 		"terminal_token": terminal.TerminalToken,
 		"cashier_id":     cashier.ID.String(),
 		"pin":            "123456",
-	}).AssertStatus(http.StatusLocked)
+	}).AssertStatus(http.StatusTooManyRequests)
+	if locked.Header.Get("Retry-After") == "" {
+		t.Fatal("expected the cashier lockout to carry Retry-After")
+	}
 
 	client.Travel(16 * time.Minute)
 

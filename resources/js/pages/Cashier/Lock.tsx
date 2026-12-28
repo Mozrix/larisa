@@ -75,7 +75,7 @@ export default function KasirLock() {
     }, [addDigit, removeDigit, submitPin]);
 
     return (
-        <div className="bg-surface-container-low text-on-surface min-h-screen flex items-center justify-center p-4 relative overflow-hidden antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+        <div className="cashier-shell bg-surface-container-low text-on-surface min-h-screen flex items-center justify-center p-4 relative overflow-hidden antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
             {/* Subtle Botanical Sage Geometric Accents */}
             <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
                 <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-primary-fixed/30 blur-3xl"></div>

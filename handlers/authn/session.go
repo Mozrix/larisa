@@ -3,6 +3,8 @@ package authn
 import (
 	"errors"
 
+	"uuid"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -12,6 +14,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/services"
 	"app/services/security"
 	"app/support/clientip"
 )
@@ -54,6 +57,13 @@ func StoreLogin(r *web.Request) *web.Response {
 		return web.Invalid("email", suspendedMessage)
 	}
 
+	if user.EmailVerifiedAt == nil {
+		return startSignInChallenge(r, user, actions.OTPPurposeRegister)
+	}
+	if services.From(r).OTPLoginEnabled {
+		return startSignInChallenge(r, user, actions.OTPPurposeLogin)
+	}
+
 	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}
@@ -79,7 +89,7 @@ func StoreRegister(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	tenant, user, err := actions.RegisterTenant(r, actions.NewTenant{
+	_, user, err := actions.RegisterTenant(r, actions.NewTenant{
 		BusinessName: form.BusinessName,
 		FullName:     form.FullName,
 		Email:        form.Email,
@@ -92,18 +102,17 @@ func StoreRegister(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Login(r, &user, false); err != nil {
-		return web.Fail(err)
-	}
-	openWebSession(r, &user, &tenant)
-
-	inertia.Flash(r, "success", "Akun berhasil dibuat. Uji coba Premium 14 hari sudah aktif.")
-
-	return web.Redirect("/dashboard")
+	return startSignInChallenge(r, &user, actions.OTPPurposeRegister)
 }
 
-// DestroySession signs the current user out.
+// DestroySession signs the current user out and revokes the recorded session
+// row, so the console stops listing it and any token bound to it dies.
 func DestroySession(r *web.Request) *web.Response {
+	if id := sessionStamp(r); id != uuid.Nil() {
+		if err := security.RevokeSession(r, id); err != nil {
+			return web.Fail(err)
+		}
+	}
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
@@ -134,7 +143,11 @@ func StoreShift(r *web.Request) *web.Response {
 
 	cashier, err := actions.AuthenticateCashierPIN(r, tenant.ID, form.CashierID, form.PIN)
 	if err != nil {
-		notePINRejected(r, err)
+		NotePINRejected(r, form.CashierID.String(), err)
+		var locked actions.CashierLocked
+		if errors.As(err, &locked) {
+			return web.Fail(err)
+		}
 		if pinRejected(err) {
 			return web.Invalid("pin", err.Error())
 		}
@@ -188,10 +201,11 @@ func noteLoginFailed(r *web.Request, email string) {
 	})
 }
 
-// notePINRejected records a failed or locked-out terminal PIN, so a run of
-// guesses at one kiosk shows up as a suspicious source in the console.
-func notePINRejected(r *web.Request, err error) {
-	eventType := models.SecurityLoginFailed
+// NotePINRejected records a failed or locked-out terminal PIN, so a run of
+// guesses at one kiosk shows up as a suspicious source in the console. The
+// identifier is the cashier id, never the PIN itself.
+func NotePINRejected(r *web.Request, identifier string, err error) {
+	eventType := models.SecurityPINFailed
 
 	var locked actions.CashierLocked
 	if errors.As(err, &locked) {
@@ -199,10 +213,11 @@ func notePINRejected(r *web.Request, err error) {
 	}
 
 	reportEvent(r, security.Event{
-		Type:      eventType,
-		IPAddress: clientip.FromRequest(r),
-		Path:      r.URL.Path,
-		UserAgent: userAgent(r),
+		Type:       eventType,
+		IPAddress:  clientip.FromRequest(r),
+		Identifier: identifier,
+		Path:       r.URL.Path,
+		UserAgent:  userAgent(r),
 	})
 }
 

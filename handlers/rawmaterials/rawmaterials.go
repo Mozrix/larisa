@@ -21,7 +21,15 @@ import (
 	"app/handlers/authn"
 	"app/models"
 	"app/services"
+	"app/support/api"
 )
+
+const (
+	// maxMaterialAmount matches the numeric(12,2) stock columns.
+	maxMaterialAmount = 9999999999.99
+)
+
+var maxMaterialQty = numeric.MustParse("9999999999.99")
 
 type RecipeGroup struct {
 	ProductIDs       []uuid.UUID     `json:"product_ids"`
@@ -44,8 +52,8 @@ func (f *StoreMaterial) Rules() validation.Rules {
 		rule.Field(&f.SKU, rule.Max(32)),
 		rule.Field(&f.Category, rule.Max(60)),
 		rule.Field(&f.BaseUnit, rule.Required, rule.In(models.UnitGram, models.UnitML, models.UnitPCS)),
-		rule.Field(&f.CurrentStock, rule.Required, rule.Min(0)),
-		rule.Field(&f.MinStockAlert, rule.Required, rule.Min(0)),
+		rule.Field(&f.CurrentStock, rule.Required, rule.Min(0), rule.Max(maxMaterialAmount)),
+		rule.Field(&f.MinStockAlert, rule.Required, rule.Min(0), rule.Max(maxMaterialAmount)),
 	)
 }
 
@@ -61,7 +69,7 @@ func (f *UpdateMaterial) Rules() validation.Rules {
 		rule.Field(&f.Name, rule.Max(120)),
 		rule.Field(&f.SKU, rule.Max(32)),
 		rule.Field(&f.Category, rule.Max(60)),
-		rule.Field(&f.MinStockAlert, rule.Min(0)),
+		rule.Field(&f.MinStockAlert, rule.Min(0), rule.Max(maxMaterialAmount)),
 	)
 }
 
@@ -171,7 +179,7 @@ func storeMaterial(r *web.Request) (models.RawMaterial, *web.Response) {
 		return models.RawMaterial{}, web.Invalid("name", "Nama bahan baku sudah ada.")
 	}
 	if err != nil {
-		return models.RawMaterial{}, web.Fail(err)
+		return models.RawMaterial{}, api.Fail(err)
 	}
 
 	return material, nil
@@ -231,7 +239,7 @@ func updateMaterial(r *web.Request) (models.RawMaterial, *web.Response) {
 		return models.RawMaterial{}, web.Invalid("name", "Nama bahan baku sudah ada.")
 	}
 	if err != nil {
-		return models.RawMaterial{}, web.Fail(err)
+		return models.RawMaterial{}, api.Fail(err)
 	}
 
 	return material, nil
@@ -305,6 +313,8 @@ func recipeTargets(groups []RecipeGroup) ([]uuid.UUID, validation.Errors) {
 		}
 		if group.QuantityRequired.Sign() <= 0 {
 			invalid.Add(fmt.Sprintf("recipes.%d.quantity_required", i), "Takaran harus lebih dari 0.")
+		} else if group.QuantityRequired.Cmp(maxMaterialQty) > 0 {
+			invalid.Add(fmt.Sprintf("recipes.%d.quantity_required", i), "Takaran terlalu besar.")
 		}
 		for _, productID := range group.ProductIDs {
 			if _, ok := seen[productID]; ok {
