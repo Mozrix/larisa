@@ -436,6 +436,7 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 	// A colliding insert (the partial unique index rejecting a twin active
 	// amount) is retried a bounded number of times; every other failure surfaces
 	// at once.
+	var collidedCodes map[int]struct{}
 	var lastErr error
 	for range uniqueCodeAttempts {
 		intent = models.PaymentIntent{}
@@ -450,7 +451,7 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 			// Allocation runs before the retire so a still-pending charge keeps
 			// its amount blocked for this charge; the retired row then leaves
 			// its slot free for the next one.
-			code, amount, err := uniqueFinalAmountFor(ctx, tenantID, models.IntentPOS, base)
+			code, amount, err := uniqueFinalAmountFor(ctx, tenantID, models.IntentPOS, base, collidedCodes)
 			if err != nil {
 				return err
 			}
@@ -494,9 +495,13 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 		// same plain amount, so the collision is a real clash with another open
 		// charge instead of a marker race: report it plainly, never the raw
 		// unique-violation fault.
-		if allocatedCode <= 0 {
+		if !autoVerifyEnabled(ctx, tenantID) {
 			return models.PaymentIntent{}, amountInUseError{}
 		}
+		if collidedCodes == nil {
+			collidedCodes = make(map[int]struct{})
+		}
+		collidedCodes[allocatedCode] = struct{}{}
 	}
 	if lastErr != nil {
 		if db.IsUniqueViolation(lastErr) {
@@ -533,7 +538,7 @@ func retireOrderCharges(ctx context.Context, tenantID uuid.UUID, orderID *uuid.U
 // uniqueFinalAmountFor picks the smallest free marker for any charge kind. A
 // subscription invoice has no shop listener of its own, so it always carries a
 // marker; a POS charge follows the shop's auto-verify setting.
-func uniqueFinalAmountFor(ctx context.Context, tenantID uuid.UUID, kind models.PaymentIntentType, base numeric.Decimal) (int, numeric.Decimal, error) {
+func uniqueFinalAmountFor(ctx context.Context, tenantID uuid.UUID, kind models.PaymentIntentType, base numeric.Decimal, collidedCodes map[int]struct{}) (int, numeric.Decimal, error) {
 	if kind == models.IntentPOS && !autoVerifyEnabled(ctx, tenantID) {
 		return 0, base, nil
 	}
@@ -543,12 +548,28 @@ func uniqueFinalAmountFor(ctx context.Context, tenantID uuid.UUID, kind models.P
 		return 0, numeric.FromInt(0), err
 	}
 
-	code, ok := smallestFreeCode(taken)
+	code, ok := smallestFreeCode(withCollidedCodes(taken, collidedCodes))
 	if !ok {
 		return 0, numeric.FromInt(0), exhaustedCodeError{}
 	}
 
 	return code, base.Add(numeric.FromInt(int64(code))), nil
+}
+
+// withCollidedCodes marks the codes earlier attempts collided on as taken, so
+// a retry moves to the next final amount instead of racing the same row again.
+func withCollidedCodes(taken map[int]struct{}, collidedCodes map[int]struct{}) map[int]struct{} {
+	if len(collidedCodes) == 0 {
+		return taken
+	}
+	if taken == nil {
+		taken = make(map[int]struct{}, len(collidedCodes))
+	}
+	for code := range collidedCodes {
+		taken[code] = struct{}{}
+	}
+
+	return taken
 }
 
 // autoVerifyEnabled reports whether the shop's listener settles charges on its
