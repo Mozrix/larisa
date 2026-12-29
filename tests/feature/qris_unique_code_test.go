@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -199,9 +200,11 @@ func TestCashierQRISUniqueCodeLoopsBackAfterPaid(t *testing.T) {
 
 // TestCashierQRISNoUniqueCodeWhenAutoVerifyOff proves a shop without auto-verify
 // pays the exact total, so no marker is ever added even when the plain amount is
-// still inside an expired charge's cooldown window.
+// still inside an expired charge's cooldown window. A second cashier opening the
+// same nominal while the first manual charge is still PENDING gets a clear 409
+// in Indonesian, never the raw unique-violation fault.
 func TestCashierQRISNoUniqueCodeWhenAutoVerifyOff(t *testing.T) {
-	client := tests.New(t)
+	client := tests.New(t).WithoutRedirects()
 	ownerToken, tenantID, product := tillWithMatcha(t, client, 15000)
 
 	client.WithToken(ownerToken).PutJSON("/api/v1/owner/payment-config/qris", map[string]any{
@@ -218,6 +221,155 @@ func TestCashierQRISNoUniqueCodeWhenAutoVerifyOff(t *testing.T) {
 	}
 	if !final.Equal(numeric.MustParse("15000")) {
 		t.Fatalf("final amount with auto-verify off = %s, want the plain 15000", final)
+	}
+
+	// The first manual charge is still PENDING, so the same nominal is taken:
+	// the counter gets the plain message back on the cart, not a raw fault.
+	client.WithHeader("X-Inertia", "true").
+		From("/cashier").
+		Post("/cashier/payments/qris", cartForm(product)).
+		AssertRedirectBackWithErrors("items")
+
+	// The API surface answers the same clash with 409 and the same message,
+	// never the database fault.
+	conflict := client.WithToken(ownerToken).PostJSON("/api/v1/pos/payments/qris", map[string]any{
+		"amount": 15000,
+	})
+	if conflict.Status != http.StatusConflict {
+		t.Fatalf("manual API charge over a taken nominal status = %d, want 409", conflict.Status)
+	}
+	for _, leak := range []string{"payment_intents_active_amount_unique", "duplicate key", "SQLSTATE"} {
+		if strings.Contains(conflict.Body, leak) {
+			t.Fatalf("conflict leaked the database fault %q: %s", leak, conflict.Body)
+		}
+	}
+	if !strings.Contains(conflict.Body, actions.ErrAmountInUse.Error()) {
+		t.Fatalf("conflict body = %s, want %q", conflict.Body, actions.ErrAmountInUse.Error())
+	}
+
+	var pending int
+	if err := db.SelectOneInto(client.Context(), &pending,
+		"select count(*) from payment_intents where tenant_id = ? and type = 'POS' and status = ?",
+		tenantID, models.IntentPending,
+	); err != nil {
+		t.Fatalf("count pending charges: %v", err)
+	}
+	if pending != 1 {
+		t.Fatalf("pending charges after the refused twin = %d, want 1", pending)
+	}
+}
+
+// TestCashierQRISCancelKeepsExpiresAtAndHoldsTheSlot proves cancelling a charge
+// retires it without backdating expires_at, so the audit trail stays honest and
+// the amount stays warm for the cooldown window.
+func TestCashierQRISCancelKeepsExpiresAtAndHoldsTheSlot(t *testing.T) {
+	client := tests.New(t)
+	_, tenantID, product := tillWithMatcha(t, client, 15000)
+
+	openQRISCharge(t, client, product)
+	intentID, _, _ := latestIntent(t, client, tenantID)
+
+	client.WithHeader("X-Inertia", "true").
+		From("/cashier").
+		Post("/cashier/payments/"+intentID+"/cancel", url.Values{}).
+		AssertRedirect("/cashier")
+
+	assertRetiredWithoutBackdate(t, client, intentID)
+
+	openQRISCharge(t, client, product)
+	code, _ := latestIntentAmounts(t, client, tenantID)
+	if code != 1 {
+		t.Fatalf("charge over a cancelled slot in cooldown = %d, want 1", code)
+	}
+}
+
+// TestVoidKeepsExpiresAtAndHoldsTheSlot proves voiding a draft retires its charge
+// without backdating expires_at, and the amount stays in cooldown afterwards.
+func TestVoidKeepsExpiresAtAndHoldsTheSlot(t *testing.T) {
+	client := tests.New(t)
+	_, tenantID, product := tillWithMatcha(t, client, 15000)
+
+	openQRISCharge(t, client, product)
+	intentID, orderID, _ := latestIntent(t, client, tenantID)
+
+	if _, err := actions.Void(client.Context(), tenantID, uuid.MustParse(orderID)); err != nil {
+		t.Fatalf("Void() error = %v", err)
+	}
+
+	assertRetiredWithoutBackdate(t, client, intentID)
+
+	openQRISCharge(t, client, product)
+	code, _ := latestIntentAmounts(t, client, tenantID)
+	if code != 1 {
+		t.Fatalf("charge over a voided slot in cooldown = %d, want 1", code)
+	}
+}
+
+// assertRetiredWithoutBackdate checks a cancelled or voided charge is EXPIRED
+// and still carries an expiry no earlier than its creation.
+func assertRetiredWithoutBackdate(t *testing.T, client *laraveltest.Client, intentID string) {
+	t.Helper()
+
+	var status string
+	var backdated bool
+	if err := db.SelectOneInto(client.Context(), &status,
+		"select status from payment_intents where id = ?", intentID,
+	); err != nil {
+		t.Fatalf("read intent status: %v", err)
+	}
+	if status != string(models.IntentExpired) {
+		t.Fatalf("retired intent status = %q, want EXPIRED", status)
+	}
+	if err := db.SelectOneInto(client.Context(), &backdated,
+		"select expires_at < created_at from payment_intents where id = ?", intentID,
+	); err != nil {
+		t.Fatalf("read intent backdate flag: %v", err)
+	}
+	if backdated {
+		t.Fatal("retired charge backdated expires_at before created_at")
+	}
+}
+
+// TestOrderlessAPIChargesKeepEachOther proves two order-less API charges never
+// retire or expire each other: each caller keeps a payable QR on its own amount.
+func TestOrderlessAPIChargesKeepEachOther(t *testing.T) {
+	client := tests.New(t)
+	owner := register(t, client, "owner@example.com")
+	configureQRIS(t, client, owner.Token)
+
+	first := client.WithToken(owner.Token).PostJSON("/api/v1/pos/payments/qris", map[string]any{
+		"amount": 25000,
+	}).AssertCreated().JSON[envelope[intentResponse]]().Data.Intent
+	second := client.WithToken(owner.Token).PostJSON("/api/v1/pos/payments/qris", map[string]any{
+		"amount": 25000,
+	}).AssertCreated().JSON[envelope[intentResponse]]().Data.Intent
+
+	if second.FinalAmount.Equal(first.FinalAmount) {
+		t.Fatalf("parallel order-less charges share final amount %s", first.FinalAmount)
+	}
+
+	var pending int
+	if err := db.SelectOneInto(client.Context(), &pending,
+		"select count(*) from payment_intents where tenant_id = ? and type = 'POS' and status = ? and order_id is null",
+		owner.Tenant.ID, models.IntentPending,
+	); err != nil {
+		t.Fatalf("count pending order-less charges: %v", err)
+	}
+	if pending != 2 {
+		t.Fatalf("pending order-less charges = %d, want 2", pending)
+	}
+
+	client.WithToken(owner.Token).PostJSON("/api/v1/pos/payments/"+first.ID+"/confirm", map[string]any{}).
+		AssertOK()
+
+	var secondStatus string
+	if err := db.SelectOneInto(client.Context(), &secondStatus,
+		"select status from payment_intents where id = ?", second.ID,
+	); err != nil {
+		t.Fatalf("read second intent status: %v", err)
+	}
+	if secondStatus != string(models.IntentPending) {
+		t.Fatalf("second order-less charge status after settling the first = %q, want PENDING", secondStatus)
 	}
 }
 
