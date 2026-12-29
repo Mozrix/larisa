@@ -15,12 +15,15 @@ import (
 const pgNumericOverflow = "22003"
 
 // Envelope is the JSON body every endpoint returns. Data carries the payload on
-// success, Error describes why a request was rejected.
+// success, Error describes why a request was rejected. Code names the machine
+// readable reason on the rejections that have one, so a client does not have to
+// read the Indonesian message.
 type Envelope struct {
 	Status  string `json:"status"`
 	Message string `json:"message"`
 	Data    any    `json:"data,omitempty"`
 	Error   string `json:"error,omitempty"`
+	Code    string `json:"code,omitempty"`
 }
 
 func OK(data any) *web.Response {
@@ -38,23 +41,30 @@ func Accepted(message string) *web.Response {
 }
 
 func Unauthorized(message string) *web.Response {
-	return failure(http.StatusUnauthorized, message)
+	return failure(http.StatusUnauthorized, message, "")
 }
 
 func Forbidden(message string) *web.Response {
-	return failure(http.StatusForbidden, message)
+	return failure(http.StatusForbidden, message, "")
+}
+
+// ForbiddenCode is Forbidden with a machine-readable reason, used where the
+// caller must tell one refusal from another, such as a sign-in that still owes
+// an email OTP.
+func ForbiddenCode(message, code string) *web.Response {
+	return failure(http.StatusForbidden, message, code)
 }
 
 func NotFound(message string) *web.Response {
-	return failure(http.StatusNotFound, message)
+	return failure(http.StatusNotFound, message, "")
 }
 
 func Conflict(message string) *web.Response {
-	return failure(http.StatusConflict, message)
+	return failure(http.StatusConflict, message, "")
 }
 
-func failure(status int, message string) *web.Response {
-	return web.JSON(Envelope{Status: "error", Message: message, Error: message}).WithStatus(status)
+func failure(status int, message, code string) *web.Response {
+	return web.JSON(Envelope{Status: "error", Message: message, Error: message, Code: code}).WithStatus(status)
 }
 
 // Fail renders an error like web.Fail, except a PostgreSQL numeric overflow

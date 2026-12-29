@@ -42,4 +42,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000330_add_otp_events_to_security_logs", Run: addOTPEventsToSecurityLogs},
 	{Name: "0001_01_01_000340_add_pin_failed_event_to_security_logs", Run: addPINFailedEventToSecurityLogs},
 	{Name: "0001_01_01_000350_add_current_stock_nonnegative_check", Run: addCurrentStockNonNegativeCheck},
+	{Name: "0001_01_01_000360_cap_quantity_checks", Run: capQuantityChecks},
 }

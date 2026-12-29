@@ -208,7 +208,7 @@ func AuthenticateCashierPIN(ctx context.Context, tenantID, cashierID uuid.UUID, 
 				return fmt.Errorf("authenticate cashier: record failed attempt: %w", err)
 			}
 
-			rejected = CashierPINRejected{}
+			rejected = pinFailure(locked, now)
 
 			return nil
 		}
@@ -233,6 +233,18 @@ func AuthenticateCashierPIN(ctx context.Context, tenantID, cashierID uuid.UUID, 
 	}
 
 	return cashier, nil
+}
+
+// pinFailure turns the cashier's attempt counter into the answer the caller
+// sees: the attempt that trips the lockout already answers 429 with the
+// cool-down, so a wrong PIN never looks like a plain rejection while the lock
+// is on.
+func pinFailure(cashier models.User, now time.Time) error {
+	if cashier.IsPINLocked(now) {
+		return CashierLocked{Until: *cashier.PINLockedUntil}
+	}
+
+	return CashierPINRejected{}
 }
 
 // burnPINCheck spends one bcrypt round on a rejected PIN so a missing account

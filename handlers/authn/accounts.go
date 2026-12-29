@@ -232,6 +232,10 @@ func signedToken(r *web.Request, user *models.User, tenant *models.Tenant, ttl t
 // names no address and carries no token, so every account reads the same.
 const otpChallengeMessage = "Kode OTP 6 digit sudah dikirim ke email Anda. Verifikasi email sebelum masuk."
 
+// otpRequiredCode is the machine-readable reason a sign-in was parked, so the
+// API client can send the visitor to the code form without parsing the message.
+const otpRequiredCode = "OTP_REQUIRED"
+
 // loginChallenge sends a code for a sign-in that still owes an OTP and answers
 // 403 without session material, so the caller must finish the challenge first.
 func loginChallenge(r *web.Request, user *models.User, purpose string) *web.Response {
@@ -239,7 +243,7 @@ func loginChallenge(r *web.Request, user *models.User, purpose string) *web.Resp
 		return guard
 	}
 
-	return api.Forbidden(otpChallengeMessage)
+	return api.ForbiddenCode(otpChallengeMessage, otpRequiredCode)
 }
 
 // startAPIChallenge mails a fresh code for an unverified sign-up or a login

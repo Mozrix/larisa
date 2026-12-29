@@ -20,7 +20,10 @@ import (
 	"app/support/api"
 )
 
-const maxRequestedQty = 9999999999.99
+// maxRequestedQty mirrors the restock_requests_requested_qty_check bound added
+// in migration 0001_01_01_000360, so an oversized request is a field error here
+// instead of a constraint violation from the database.
+const maxRequestedQty = 1000000
 
 type StoreRequest struct {
 	IngredientID uuid.UUID             `json:"ingredient_id"`
