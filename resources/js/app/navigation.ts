@@ -133,5 +133,5 @@ export function homeForRole(role: Role, plan: Plan | null): string {
         return '/dashboard';
     }
 
-    return '/pengaturan/kasir';
+    return '/kasir';
 }

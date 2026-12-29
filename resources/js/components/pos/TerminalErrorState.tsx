@@ -27,7 +27,7 @@ export default function TerminalErrorState({ message, onRetry }: TerminalErrorSt
                 )}
                 <Link
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-secondary text-secondary bg-surface-container-lowest hover:bg-secondary-fixed/30 font-label-lg text-label-lg transition-colors duration-150"
-                    href="/pengaturan/kasir"
+                    href="/kasir"
                 >
                     <span className="material-symbols-outlined text-[18px]">settings</span>
                     <span>Setup Terminal (Pemilik)</span>
