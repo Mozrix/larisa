@@ -64,6 +64,18 @@ func TestSmallestFreeCodePrefersZeroThenOverflows(t *testing.T) {
 	}
 }
 
+// TestSmallestFreeCodeSkipsACollidedCode proves a retry after a unique
+// collision moves past the final amount that just clashed instead of picking
+// it again, including code 0 that an auto-verify charge may carry.
+func TestSmallestFreeCodeSkipsACollidedCode(t *testing.T) {
+	taken := withCollidedCodes(map[int]struct{}{}, map[int]struct{}{0: {}})
+
+	code, ok := smallestFreeCode(taken)
+	if !ok || code != 1 {
+		t.Fatalf("after a collision on code 0 picked %d (ok=%v), want 1", code, ok)
+	}
+}
+
 // TestExhaustedCodeErrorAnswersConflict keeps the retry-later hint an HTTP
 // conflict instead of a server fault, so the counter knows to try again.
 func TestExhaustedCodeErrorAnswersConflict(t *testing.T) {

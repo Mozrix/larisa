@@ -45,9 +45,11 @@ const (
 	uniqueCodeMax          = 999
 	uniqueCodePreferredMax = 100
 
-	// uniqueCodeGrace keeps a retired charge's amount blocked a little longer, so
-	// a buyer mid-transfer on the old QR is not charged a twin amount.
-	uniqueCodeGrace = 5 * time.Minute
+	// ExpiredCodeCooldown keeps an expired charge's amount blocked from reuse
+	// until a late transfer for it can no longer match a newer charge. It is
+	// derived from notificationMatchWindow so the cooldown can never lapse
+	// inside the listener's matching window.
+	ExpiredCodeCooldown = notificationMatchWindow + 5*time.Minute
 
 	// uniqueCodeAttempts bounds how often a colliding insert is retried before
 	// the cashier is asked to try again.
@@ -70,6 +72,10 @@ var (
 	ErrIntentNotPending    = errors.New("Tagihan ini sudah dibayar atau kedaluwarsa.")
 	ErrListenerRejected    = errors.New("Token listener tidak dikenali.")
 	ErrUniqueCodeExhausted = errors.New("Terlalu banyak tagihan QRIS terbuka. Tunggu sebentar lalu coba lagi.")
+	// ErrAmountInUse reports a manual charge (auto-verify off) whose exact
+	// nominal another open charge still holds, which the partial unique index
+	// refuses.
+	ErrAmountInUse = errors.New("Nominal ini sedang dipakai tagihan QRIS lain yang belum selesai. Selesaikan atau batalkan tagihan itu dulu.")
 )
 
 // exhaustedCodeError answers 409 so the counter knows to retry shortly rather
@@ -81,6 +87,16 @@ func (exhaustedCodeError) Error() string { return ErrUniqueCodeExhausted.Error()
 func (exhaustedCodeError) Unwrap() error { return ErrUniqueCodeExhausted }
 
 func (exhaustedCodeError) StatusCode() int { return http.StatusConflict }
+
+// amountInUseError answers 409 with a plain Indonesian message, so the cashier
+// learns which clash to clear instead of reading the raw unique-violation fault.
+type amountInUseError struct{}
+
+func (amountInUseError) Error() string { return ErrAmountInUse.Error() }
+
+func (amountInUseError) Unwrap() error { return ErrAmountInUse }
+
+func (amountInUseError) StatusCode() int { return http.StatusConflict }
 
 // notConfiguredError reports a rotation or toggle on a shop with no sticker. It
 // wraps ErrQRISNotConfigured and answers 422, so a caller can tell the owner what
@@ -368,9 +384,9 @@ func optionalString(value string) *string {
 }
 
 // OpenIntent charges the counter a QRIS amount with a dynamic payload the
-// buyer's wallet fills in. It retires whatever counter charge was still waiting
-// so one QR at a time can be paid, then adds a unique code the notification
-// listener can match. The caller states the amount, so it owns the sale.
+// buyer's wallet fills in. It adds a unique code the notification listener can
+// match; an order-less charge never retires another one, so parallel API callers
+// keep their own live QR. The caller states the amount, so it owns the sale.
 //
 // A shop client raising a charge goes through OpenIntentForOrder instead, which
 // prices the cart from the database and links the draft order.
@@ -406,10 +422,10 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 
 	now := date.Now(ctx)
 
-	// The counter's previous charge is retired so one QR at a time can be paid.
-	// Each charge keeps its own order; only the charge that settles completes its
-	// order and cuts stock, because the row-level PENDING guard lets a single
-	// settlement through.
+	// A regenerated charge retires only the previous pending charge of the same
+	// order, so another terminal's QR stays payable. Each charge keeps its own
+	// order; only the charge that settles completes its order and cuts stock,
+	// because the row-level PENDING guard lets a single settlement through.
 	//
 	// Concurrency: the retire and the insert share one transaction, and the
 	// tenant row is locked first. Two cashiers charging at once therefore
@@ -420,9 +436,11 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 	// A colliding insert (the partial unique index rejecting a twin active
 	// amount) is retried a bounded number of times; every other failure surfaces
 	// at once.
+	var collidedCodes map[int]struct{}
 	var lastErr error
 	for range uniqueCodeAttempts {
 		intent = models.PaymentIntent{}
+		allocatedCode := -1
 		lastErr = db.Transaction(ctx, func(ctx context.Context) error {
 			if _, err := db.Exec(ctx,
 				"select id from tenants where id = ? for update", tenantID,
@@ -433,16 +451,14 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 			// Allocation runs before the retire so a still-pending charge keeps
 			// its amount blocked for this charge; the retired row then leaves
 			// its slot free for the next one.
-			code, amount, err := uniqueFinalAmountFor(ctx, tenantID, models.IntentPOS, base)
+			code, amount, err := uniqueFinalAmountFor(ctx, tenantID, models.IntentPOS, base, collidedCodes)
 			if err != nil {
 				return err
 			}
+			allocatedCode = code
 
-			if _, err := db.Exec(ctx,
-				"update payment_intents set status = ? where tenant_id = ? and type = ? and status = ?",
-				models.IntentExpired, tenantID, models.IntentPOS, models.IntentPending,
-			); err != nil {
-				return fmt.Errorf("payment intent: retire pending: %w", err)
+			if err := retireOrderCharges(ctx, tenantID, orderID); err != nil {
+				return err
 			}
 
 			var dynamic *string
@@ -475,18 +491,54 @@ func openIntent(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID, bas
 		if !db.IsUniqueViolation(lastErr) {
 			break
 		}
+		// Without a unique code (auto-verify off) every attempt asks for the
+		// same plain amount, so the collision is a real clash with another open
+		// charge instead of a marker race: report it plainly, never the raw
+		// unique-violation fault.
+		if !autoVerifyEnabled(ctx, tenantID) {
+			return models.PaymentIntent{}, amountInUseError{}
+		}
+		if collidedCodes == nil {
+			collidedCodes = make(map[int]struct{})
+		}
+		collidedCodes[allocatedCode] = struct{}{}
 	}
 	if lastErr != nil {
+		if db.IsUniqueViolation(lastErr) {
+			return models.PaymentIntent{}, exhaustedCodeError{}
+		}
+
 		return models.PaymentIntent{}, fmt.Errorf("payment intent: create POS: %w", lastErr)
 	}
 
 	return intent, nil
 }
 
+// retireOrderCharges closes the pending counter charges of one order so
+// regenerating a QR never leaves a twin payable. Charges for other orders stay
+// PENDING: a charge opened at the counter must not retire a QR another terminal
+// is still showing. An order-less API charge has no order to regenerate
+// against, so it never retires another order-less charge either; the allocator
+// keeps parallel charges on distinct amounts instead.
+func retireOrderCharges(ctx context.Context, tenantID uuid.UUID, orderID *uuid.UUID) error {
+	if orderID == nil {
+		return nil
+	}
+
+	if _, err := db.Exec(ctx,
+		"update payment_intents set status = ? where tenant_id = ? and type = ? and status = ? and order_id = ?",
+		models.IntentExpired, tenantID, models.IntentPOS, models.IntentPending, *orderID,
+	); err != nil {
+		return fmt.Errorf("payment intent: retire pending: %w", err)
+	}
+
+	return nil
+}
+
 // uniqueFinalAmountFor picks the smallest free marker for any charge kind. A
 // subscription invoice has no shop listener of its own, so it always carries a
 // marker; a POS charge follows the shop's auto-verify setting.
-func uniqueFinalAmountFor(ctx context.Context, tenantID uuid.UUID, kind models.PaymentIntentType, base numeric.Decimal) (int, numeric.Decimal, error) {
+func uniqueFinalAmountFor(ctx context.Context, tenantID uuid.UUID, kind models.PaymentIntentType, base numeric.Decimal, collidedCodes map[int]struct{}) (int, numeric.Decimal, error) {
 	if kind == models.IntentPOS && !autoVerifyEnabled(ctx, tenantID) {
 		return 0, base, nil
 	}
@@ -496,12 +548,28 @@ func uniqueFinalAmountFor(ctx context.Context, tenantID uuid.UUID, kind models.P
 		return 0, numeric.FromInt(0), err
 	}
 
-	code, ok := smallestFreeCode(taken)
+	code, ok := smallestFreeCode(withCollidedCodes(taken, collidedCodes))
 	if !ok {
 		return 0, numeric.FromInt(0), exhaustedCodeError{}
 	}
 
 	return code, base.Add(numeric.FromInt(int64(code))), nil
+}
+
+// withCollidedCodes marks the codes earlier attempts collided on as taken, so
+// a retry moves to the next final amount instead of racing the same row again.
+func withCollidedCodes(taken map[int]struct{}, collidedCodes map[int]struct{}) map[int]struct{} {
+	if len(collidedCodes) == 0 {
+		return taken
+	}
+	if taken == nil {
+		taken = make(map[int]struct{}, len(collidedCodes))
+	}
+	for code := range collidedCodes {
+		taken[code] = struct{}{}
+	}
+
+	return taken
 }
 
 // autoVerifyEnabled reports whether the shop's listener settles charges on its
@@ -520,22 +588,25 @@ func autoVerifyEnabled(ctx context.Context, tenantID uuid.UUID) bool {
 // charge may pick from: the base amount up to base+999. It matches on
 // final_amount, not base_amount, so a charge of 24950+50 blocks 25000+0.
 //
-// Only a live pending charge blocks its amount: PAID, cancelled, and expired
-// charges release their slot so the next charge loops back to the lowest code.
+// A pending charge blocks its amount even past expires_at, because it still
+// holds the partial unique index until the sweep retires it. An expired charge
+// keeps its amount warm for ExpiredCodeCooldown, so a transfer that left the
+// buyer's wallet late cannot land on a newer charge reusing the same nominal.
+// PAID charges release their slot at once, and a cancelled charge is expired
+// past the cooldown so the counter can use its code straight away.
 //
 // The tenant scope lives here alone, so v1.2 can swap it for a payment-config
 // scope without touching the allocator.
 func usedFinalAmounts(ctx context.Context, tenantID uuid.UUID, kind models.PaymentIntentType, base numeric.Decimal) (map[int]struct{}, error) {
-	now := date.Now(ctx)
+	warmUntil := date.Now(ctx).Add(-ExpiredCodeCooldown)
 
 	rows, err := db.Select[float64](ctx, `select final_amount::float8 from payment_intents
 where tenant_id = ?
   and type = ?
-  and status = ?
-  and expires_at > ?
+  and (status = ? or (status = ? and expires_at > ?))
   and final_amount between ? and ?`,
 		tenantID, kind,
-		models.IntentPending, now,
+		models.IntentPending, models.IntentExpired, warmUntil,
 		base, base.Add(numeric.FromInt(uniqueCodeMax)),
 	)
 	if err != nil {
@@ -619,7 +690,7 @@ func ConfirmIntent(ctx context.Context, tenantID, intentID uuid.UUID) (models.Pa
 		if err := settle(ctx, &intent, models.VerifiedManual, now); err != nil {
 			return err
 		}
-		if err := expireSiblings(ctx, tenantID, intent.ID); err != nil {
+		if err := expireSiblings(ctx, tenantID, &intent); err != nil {
 			return err
 		}
 
@@ -648,14 +719,13 @@ func CancelIntent(ctx context.Context, tenantID, intentID uuid.UUID) (models.Pay
 			return ErrIntentNotPending
 		}
 
-		// Cancelling is the cashier explicitly walking away, so the expiry is
-		// pulled past the grace window: the unique code slot is free for the next
-		// charge instead of staying warm for a buyer who already left.
-		expiredAt := date.Now(ctx).Add(-uniqueCodeGrace - time.Second)
-
+		// Cancelling retires the charge without rewriting its expiry: the audit
+		// trail keeps the window the QR was actually issued for, and the amount
+		// stays in cooldown until that window lapses so a late scan cannot land
+		// on a newer charge.
 		result, err := db.Exec(ctx,
-			"update payment_intents set status = ?, expires_at = ? where id = ? and tenant_id = ? and status = ?",
-			models.IntentExpired, expiredAt, intent.ID, tenantID, models.IntentPending,
+			"update payment_intents set status = ? where id = ? and tenant_id = ? and status = ?",
+			models.IntentExpired, intent.ID, tenantID, models.IntentPending,
 		)
 		if err != nil {
 			return fmt.Errorf("payment intent: cancel: %w", err)
@@ -678,7 +748,6 @@ func CancelIntent(ctx context.Context, tenantID, intentID uuid.UUID) (models.Pay
 		}
 
 		intent.Status = models.IntentExpired
-		intent.ExpiresAt = expiredAt
 		cancelled = intent
 
 		return nil
@@ -736,12 +805,21 @@ func settle(ctx context.Context, intent *models.PaymentIntent, by models.Verifie
 	return nil
 }
 
-// expireSiblings retires the shop's other pending counter charges, because one
-// buyer pays one QR and the rest of the streak is stale.
-func expireSiblings(ctx context.Context, tenantID, intentID uuid.UUID) error {
+// expireSiblings retires the settled charge's other pending counter charges of
+// the same order, so a regenerated QR never stays payable beside the one that
+// settled. Another order's charge stays PENDING: a concurrent terminal's buyer
+// is still paying it.
+func expireSiblings(ctx context.Context, tenantID uuid.UUID, intent *models.PaymentIntent) error {
+	if intent.OrderID == nil {
+		// An order-less API charge has no draft to regenerate: settling it must
+		// not retire another terminal's order-less charge a buyer is still
+		// paying. Exact-amount matching keeps them apart.
+		return nil
+	}
+
 	if _, err := db.Exec(ctx,
-		"update payment_intents set status = ? where tenant_id = ? and type = ? and status = ? and id <> ?",
-		models.IntentExpired, tenantID, models.IntentPOS, models.IntentPending, intentID,
+		"update payment_intents set status = ? where tenant_id = ? and type = ? and status = ? and id <> ? and order_id = ?",
+		models.IntentExpired, tenantID, models.IntentPOS, models.IntentPending, intent.ID, *intent.OrderID,
 	); err != nil {
 		return fmt.Errorf("payment intent: expire siblings: %w", err)
 	}
@@ -948,7 +1026,7 @@ func ReceiveNotification(ctx context.Context, input NotificationInput) (Notifica
 		result.Matched = true
 
 		if !intent.IsSubscription() {
-			return expireSiblings(ctx, *intent.TenantID, intent.ID)
+			return expireSiblings(ctx, *intent.TenantID, &intent)
 		}
 
 		if err := activatePlan(ctx, *intent.TenantID, intent.BaseAmount); err != nil {

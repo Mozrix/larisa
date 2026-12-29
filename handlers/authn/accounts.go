@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"app/services/security"
 	"app/support/api"
 	"app/support/clientip"
+	"app/support/emaildomain"
 )
 
 type RegisterForm struct {
@@ -32,9 +34,21 @@ func (f *RegisterForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.BusinessName, rule.Required, rule.Max(150)),
 		rule.Field(&f.FullName, rule.Required, rule.Max(120)),
-		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(150), model.Unique[models.User]("email")),
+		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(150), activeEmailDomain{}, model.Unique[models.User]("email")),
 		rule.Field(&f.Password, rule.Required, rule.Min(8), rule.Max(72), hash.Password, rule.Confirmed),
 	)
+}
+
+// activeEmailDomain refuses a reserved documentation or test domain once real
+// mail is configured, so a sign-up cannot bounce an OTP off a live SMTP relay.
+type activeEmailDomain struct{}
+
+func (activeEmailDomain) Validate(ctx context.Context, field validation.Field) error {
+	if emaildomain.Blocked(ctx, field.String()) {
+		return field.Fail("Gunakan alamat email aktif, bukan domain contoh atau uji coba.")
+	}
+
+	return nil
 }
 
 type LoginForm struct {

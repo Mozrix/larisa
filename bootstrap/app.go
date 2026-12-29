@@ -77,8 +77,12 @@ func Options() laravel.Options {
 			// them, and makes the rate limiter bucket per visitor rather than
 			// per gateway.
 			if len(trustedProxies) > 0 {
-				m.Proxies = proxyCIDRs(trustedProxies)
+				m.TrustedProxies = proxyCIDRs(trustedProxies)
 			}
+			// Only the visitor's address and scheme come from a trusted proxy;
+			// every other forwarded header, X-Forwarded-Host included, is
+			// stripped so a proxy cannot rewrite the host.
+			m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
 
 			m.Web.Append(auth.Session[models.User]{})
 			m.Web.Append(inertia.Middleware{

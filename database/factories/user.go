@@ -21,7 +21,7 @@ var User = factory.New(func(fake *factory.Faker) models.User {
 		IsActive:        true,
 		EmailVerifiedAt: &verified,
 	}
-}).For("tenant", Tenant)
+}).For(Tenant, "tenant")
 
 func Cashier(_ *factory.Faker, user *models.User) {
 	user.Role = models.RoleCashier

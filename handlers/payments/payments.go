@@ -181,7 +181,7 @@ func OpenIntentPage(r *web.Request) *web.Response {
 		if _, voidErr := actions.Void(r, tenant.ID, draft.Order.ID); voidErr != nil {
 			r.Report(voidErr)
 		}
-		if errors.Is(err, actions.ErrPaymentConfigMissing) {
+		if errors.Is(err, actions.ErrPaymentConfigMissing) || errors.Is(err, actions.ErrAmountInUse) {
 			return web.Invalid("items", err.Error())
 		}
 

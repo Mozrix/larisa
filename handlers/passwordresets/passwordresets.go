@@ -24,7 +24,7 @@ import (
 
 // forgotPasswordMessage is identical for a known and an unknown address, so the
 // form cannot be used to enumerate accounts.
-const forgotPasswordMessage = "Jika email terdaftar, tautan reset kata sandi telah dikirim. Periksa kotak masuk Anda."
+const forgotPasswordMessage = "Jika email terdaftar, tautan reset sudah kami kirim. Cek inbox atau folder spam, dan pastikan ejaan email sudah benar."
 
 // ShowForgot renders the forgot-password form.
 func ShowForgot(r *web.Request) *web.Response {
