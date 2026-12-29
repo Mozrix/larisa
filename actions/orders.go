@@ -252,7 +252,7 @@ func settleOrderIntent(ctx context.Context, tenantID, orderID uuid.UUID, intent 
 	if err := settle(ctx, intent, models.VerifiedManual, now); err != nil {
 		return stockConflict(err)
 	}
-	if err := expireSiblings(ctx, tenantID, intent.ID); err != nil {
+	if err := expireSiblings(ctx, tenantID, intent); err != nil {
 		return err
 	}
 
@@ -565,8 +565,8 @@ func Void(ctx context.Context, tenantID, orderID uuid.UUID) (models.Order, error
 		}
 
 		// The draft's charge retires with it, and its expiry is pulled past the
-		// grace window so the unique code slot is free for the next charge.
-		expiredAt := date.Now(ctx).Add(-uniqueCodeGrace - time.Second)
+		// cooldown so the unique code slot is free for the next charge.
+		expiredAt := date.Now(ctx).Add(-ExpiredCodeCooldown - time.Second)
 		if _, err := db.Exec(ctx,
 			"update payment_intents set status = ?, expires_at = ? where order_id = ? and tenant_id = ? and type = ? and status = ?",
 			models.IntentExpired, expiredAt, locked.ID, tenantID, models.IntentPOS, models.IntentPending,
