@@ -124,7 +124,7 @@ func (p Plan) HomePath() string {
 		return "/dashboard"
 	}
 
-	return "/pengaturan/kasir"
+	return "/kasir"
 }
 
 // trialEndsAt is the earlier of the stored trial end and 14 days after the
