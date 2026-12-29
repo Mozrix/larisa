@@ -24,6 +24,7 @@ import (
 	"app/mails"
 	"app/models"
 	"app/services/security"
+	"app/support/emaildomain"
 )
 
 const (
@@ -75,15 +76,22 @@ func (WeakPassword) StatusCode() int {
 // RequestPasswordReset issues a fresh single-use reset link for the active owner
 // that owns email and mails it. An unknown or inactive address yields an empty
 // request and no error, so the caller always answers the same generic message.
-// Issuing a new link expires every older live link for that user first.
+// A reserved domain stops the same way: no token is issued and nothing reaches
+// SMTP, because the message could never be delivered. Issuing a new link expires
+// every older live link for that user first.
 func RequestPasswordReset(ctx context.Context, email string) (PasswordResetRequest, error) {
+	email = normalizeEmail(email)
+	if emaildomain.Blocked(ctx, email) {
+		return PasswordResetRequest{}, nil
+	}
+
 	var owner models.User
 	var token, tokenHash string
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		user, err := db.SelectOne[models.User](ctx,
 			"select * from users where email = ? and role = ? and is_active for update",
-			normalizeEmail(email), models.RoleOwner,
+			email, models.RoleOwner,
 		)
 		if db.IsNotFound(err) {
 			return nil

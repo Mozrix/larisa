@@ -22,6 +22,7 @@ import (
 
 	"app/mails"
 	"app/models"
+	"app/support/emaildomain"
 )
 
 const (
@@ -327,6 +328,9 @@ func burnLiveOTP(ctx context.Context, userID uuid.UUID, purpose string) error {
 func sendOTP(ctx context.Context, user models.User, code string) error {
 	if user.Email == nil || *user.Email == "" {
 		return fmt.Errorf("send otp: account has no email address")
+	}
+	if emaildomain.Blocked(ctx, *user.Email) {
+		return fmt.Errorf("send otp: reserved email domain")
 	}
 
 	return mail.To(mail.Addr(*user.Email, user.FullName)).Send(ctx, mails.VerifyOTP{

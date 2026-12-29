@@ -20,7 +20,7 @@ import (
 	"app/tests"
 )
 
-const forgotGenericMessage = "Jika email terdaftar, tautan reset kata sandi telah dikirim. Periksa kotak masuk Anda."
+const forgotGenericMessage = "Jika email terdaftar, tautan reset sudah kami kirim. Cek inbox atau folder spam, dan pastikan ejaan email sudah benar."
 
 func sha256Hex(token string) string {
 	sum := sha256.Sum256([]byte(token))
@@ -192,23 +192,88 @@ func TestSelfServicePasswordResetRevokesSessionsAndIsAudited(t *testing.T) {
 }
 
 // TestForgotPasswordUnknownEmailAnswersGenerically proves an address without an
-// account gets the same redirect and notice and no email.
+// account gets the same redirect, status, and notice as a registered one, with
+// no email sent and no reset token stored.
 func TestForgotPasswordUnknownEmailAnswersGenerically(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
+	register(t, client, "sari@example.com")
 
-	client.Post("/forgot-password", url.Values{"email": {"nobody@example.com"}}).
+	unknown := client.WithIP("203.0.113.61").
+		Post("/forgot-password", url.Values{"email": {"nobody@example.com"}}).
 		AssertRedirect("/forgot-password").
 		AssertFlash("status", forgotGenericMessage)
 
+	if sent := len(emails.Sent[mails.ResetPassword]()); sent != 0 {
+		t.Fatalf("expected no reset email for an unknown address, got %d", sent)
+	}
+	assertResetTokenCount(t, client, 0)
+
+	known := client.WithIP("203.0.113.62").
+		Post("/forgot-password", url.Values{"email": {"sari@example.com"}}).
+		AssertRedirect("/forgot-password").
+		AssertFlash("status", forgotGenericMessage)
+
+	if unknown.Status != known.Status {
+		t.Fatalf("unknown status %d differs from known status %d", unknown.Status, known.Status)
+	}
+	if got, want := unknown.Flash[string]("status"), known.Flash[string]("status"); got != want {
+		t.Fatalf("unknown flash %q differs from known flash %q", got, want)
+	}
+	if sent := len(emails.Sent[mails.ResetPassword]()); sent != 1 {
+		t.Fatalf("expected one reset email for the registered address, got %d", sent)
+	}
+	assertResetTokenCount(t, client, 1)
+}
+
+// TestReservedDomainNeverReachesMailerWhenMailIsReal covers the guard that is
+// active once mail is real (production here): a reserved example domain is
+// refused at sign-up and silently skipped on a reset, so nothing is mailed.
+func TestReservedDomainNeverReachesMailerWhenMailIsReal(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"APP_ENV": "production",
+		// TrustHosts checks the request host against APP_URL outside testing.
+		"APP_URL": "http://example.com",
+	}))
+	emails := mailtest.New(client)
+
+	client.PostJSON("/api/v1/auth/register", map[string]any{
+		"business_name":         "Kopi Senja",
+		"full_name":             "Bu Sari",
+		"email":                 "sari@example.com",
+		"password":              "password123",
+		"password_confirmation": "password123",
+	}).AssertUnprocessable().
+		AssertJSONPath("errors.email.0", "Gunakan alamat email aktif, bukan domain contoh atau uji coba.")
 	emails.AssertNothingSent()
+
+	register(t, client, "sari@larisa.id")
+	if _, err := db.Table("users").WhereEq("email", "sari@larisa.id").
+		Update(client.Context(), db.Values{"email": "sari@example.com"}); err != nil {
+		t.Fatalf("move fixture owner to a reserved domain: %v", err)
+	}
+
+	before := len(emails.Emails())
+	client.WithIP("203.0.113.63").
+		Post("/forgot-password", url.Values{"email": {"sari@example.com"}}).
+		AssertRedirect("/forgot-password").
+		AssertFlash("status", forgotGenericMessage)
+
+	if sent := len(emails.Emails()) - before; sent != 0 {
+		t.Fatalf("expected no mail for a reserved domain, got %d new", sent)
+	}
+	assertResetTokenCount(t, client, 0)
+}
+
+func assertResetTokenCount(t *testing.T, client *laraveltest.Client, want int) {
+	t.Helper()
 
 	var rows int
 	if err := db.SelectOneInto(client.Context(), &rows, "select count(*) from password_reset_tokens"); err != nil {
 		t.Fatalf("count reset tokens: %v", err)
 	}
-	if rows != 0 {
-		t.Fatalf("expected no reset tokens for an unknown address, got %d", rows)
+	if rows != want {
+		t.Fatalf("expected %d reset tokens, got %d", want, rows)
 	}
 }
 
