@@ -6,3 +6,4 @@ public/build
 storage/logs/*
 tmp
 *.log
+tests/feature/*

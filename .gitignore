@@ -24,17 +24,14 @@ erd_kamus_database_larisa.md
 /.agents/skills
 /.kilo
 /docs
-/tests/feature
 DIFFERENTIAL_REVIEW_REPORT.md
 CLAUDE.md
 SKILLS.md
 .agents/skills/inertia-frontend/SKILL.md
 AGENTS.md
 prd_update_larisa_v1_1.md
-tests/feature/*
 .claude/skills/frontend-design/SKILL.md
 .continue/skills/frontend-design/SKILL.md
 .claude/skills/frontend-design/
-tests/feature/*
 .continue/skills/frontend-design/
 skills-lock.json
