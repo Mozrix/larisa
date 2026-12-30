@@ -107,6 +107,10 @@ func Page(r *web.Request) *web.Response {
 func LanggananPage(r *web.Request) *web.Response {
 	tenant := authn.CurrentTenant(r)
 
+	prices, err := actions.ReadPlanPrices(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	intent, err := services.PendingSubscription(r, tenant.ID)
 	if err != nil {
 		return web.Fail(err)
@@ -115,6 +119,7 @@ func LanggananPage(r *web.Request) *web.Response {
 	return inertia.Render("Owner/Langganan", inertia.Props{
 		"tenant":  tenant,
 		"billing": map[string]any{"intent": intent},
+		"prices":  prices,
 	})
 }
 

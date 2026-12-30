@@ -10,10 +10,10 @@ type SubscriptionDialogProps = {
 };
 
 const tierOptions: { value: SubscriptionTier; label: string; hint: string }[] = [
-    { value: 'PRO', label: 'Pro — Rp 30.000/bln', hint: 'Gudang, HPP, & laporan keuangan.' },
+    { value: 'PRO', label: 'Pro', hint: 'Gudang, HPP, & laporan keuangan.' },
     {
         value: 'PREMIUM',
-        label: 'Premium — Rp 80.000/bln',
+        label: 'Premium',
         hint: 'Semua fitur Pro, sinkronisasi ojol, dan pairing aplikasi.',
     },
 ];

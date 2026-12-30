@@ -320,6 +320,11 @@ export type BillingStatus = {
     intent: PaymentIntent | null;
 };
 
+export type PlanPrices = {
+    pro_price: number;
+    premium_price: number;
+};
+
 // Flash is what a redirect may carry; Inertia types its values as unknown, so
 // each page narrows the field it reads.
 export type Flash = {

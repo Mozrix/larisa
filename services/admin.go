@@ -10,12 +10,11 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"app/actions"
 	"app/models"
 )
 
 const (
-	proMRR           = 30000
-	premiumMRR       = 80000
 	recentTenants    = 5
 	followUpLimit    = 5
 	adminTenantLimit = 200
@@ -61,7 +60,7 @@ type AdminDashboard struct {
 	TotalTenants     int             `json:"total_tenants"`
 	ActiveTenants    int             `json:"active_tenants"`
 	TierCounts       TierCounts      `json:"tier_counts"`
-	MRR              int             `json:"mrr"`
+	MRR              int64           `json:"mrr"`
 	TrialTenants     int             `json:"trial_tenants"`
 	TrialEndingSoon  int             `json:"trial_ending_soon"`
 	SuspendedTenants int             `json:"suspended_tenants"`
@@ -157,11 +156,16 @@ func AdminDashboardFor(ctx context.Context) (AdminDashboard, error) {
 		return AdminDashboard{}, err
 	}
 
+	prices, err := actions.ReadPlanPrices(ctx)
+	if err != nil {
+		return AdminDashboard{}, fmt.Errorf("read prices for MRR: %w", err)
+	}
+
 	return AdminDashboard{
 		TotalTenants:     counts.TotalTenants,
 		ActiveTenants:    counts.ActiveTenants,
 		TierCounts:       TierCounts{Pro: counts.Pro, Premium: counts.Premium, Free: counts.Free},
-		MRR:              counts.PaidPro*proMRR + counts.PaidPremium*premiumMRR,
+		MRR:              int64(counts.PaidPro)*prices.ProPrice + int64(counts.PaidPremium)*prices.PremiumPrice,
 		TrialTenants:     counts.TrialTenants,
 		TrialEndingSoon:  counts.TrialEndingSoon,
 		SuspendedTenants: counts.TotalTenants - counts.ActiveTenants,

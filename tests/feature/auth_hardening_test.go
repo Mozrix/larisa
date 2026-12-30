@@ -126,6 +126,53 @@ func TestAPILoginRequiresOTPForLoginWhenEnabled(t *testing.T) {
 	}
 }
 
+func TestProductionSuperAdminRequiresOTPOnWebAndAPI(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"APP_ENV": "production", "APP_URL": "http://example.com", "OTP_LOGIN_ENABLED": "false",
+	}))
+	emails := mailtest.New(client)
+	const email = "admin@larisa-otp-fixture.com"
+	adminID := createUnverifiedAccount(t, client, "Platform Larisa", "Super Admin", email)
+	verifyAddress(t, client, adminID)
+	if _, err := db.Table("users").WhereEq("id", adminID).Update(client.Context(), db.Values{
+		"role": models.RoleSuperAdmin,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := len(emails.Sent[mails.VerifyOTP]())
+
+	client.PostJSON("/api/v1/auth/login", map[string]any{
+		"email": email, "password": "password123",
+	}).AssertForbidden().AssertJSONMissingPath("data.token")
+	client.Post("/login", url.Values{"email": {email}, "password": {"password123"}}).
+		AssertRedirect("/verify-otp")
+	client.Get("/admin/dashboard").AssertRedirect("/login")
+
+	sent := emails.Sent[mails.VerifyOTP]()
+	if len(sent) != before+1 {
+		t.Fatalf("expected one sign-in code, got %d", len(sent)-before)
+	}
+	client.Post("/verify-otp", url.Values{"code": {sent[before].Mailable.Code}}).
+		AssertRedirect("/admin/dashboard")
+	client.Get("/admin/dashboard").AssertOK()
+}
+
+func TestCrossSiteLogoutLeavesBrowserSessionActive(t *testing.T) {
+	client := tests.New(t)
+	mailtest.New(client)
+	const email = "owner@example.com"
+	createVerifiedAccount(t, client, "Kopi Senja", "Bu Sari", email)
+	client.Post("/login", url.Values{"email": {email}, "password": {"password123"}}).
+		AssertRedirect("/dashboard")
+
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/logout", url.Values{}).
+		AssertForbidden().AssertHeader("X-CSRF-Error", "token-mismatch")
+	client.Get("/dashboard").AssertOK()
+
+	client.Post("/logout", url.Values{})
+	client.Get("/dashboard").AssertRedirect("/login")
+}
+
 // TestAPILogoutRevokesTheSessionToken proves a signed-out token is refused on
 // its next request while another device's session keeps working.
 func TestAPILogoutRevokesTheSessionToken(t *testing.T) {

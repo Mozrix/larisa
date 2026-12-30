@@ -65,6 +65,7 @@ var ErrBillingQRISMissing = errors.New("QRIS admin Larisa belum dikonfigurasi. H
 
 var (
 	ErrPaymentConfigMissing = errors.New("Toko belum mengonfigurasi QRIS statis.")
+	ErrInvalidQRIS          = errors.New("Gambar QRIS tidak valid.")
 	// ErrQRISNotConfigured refuses a listener-token rotation or a toggle on a
 	// shop that never saved a sticker, instead of succeeding on zero rows.
 	ErrQRISNotConfigured   = errors.New("QRIS toko belum dikonfigurasi.")
@@ -114,6 +115,8 @@ func (notConfiguredError) StatusCode() int { return http.StatusUnprocessableEnti
 type paymentConfigError struct{ reason string }
 
 func (e paymentConfigError) Error() string { return "Gambar QRIS tidak valid: " + e.reason + "." }
+
+func (paymentConfigError) Unwrap() error { return ErrInvalidQRIS }
 
 func (paymentConfigError) StatusCode() int { return http.StatusUnprocessableEntity }
 
@@ -837,45 +840,103 @@ type BillingInvoice struct {
 	DynamicQRIS string
 }
 
-// Subscribe opens a Larisa invoice for the owner's chosen plan. The intent keeps
-// its tenant so a matched notification, which carries no tenant, still resolves
-// the owner being billed; the plan upgrades only once the payment settles. The
-// invoice pays the plan price exactly: no unique code is added, so a shop paying
-// a subscription never competes for the counter's marker band.
+// Subscribe opens an invoice with an amount unique to the platform's QRIS.
 func Subscribe(ctx context.Context, tenant models.Tenant, plan models.SubscriptionTier) (BillingInvoice, error) {
-	price, ok := planPrice(plan)
-	if !ok {
-		return BillingInvoice{}, ErrPlanNotBillable
-	}
+	var invoice BillingInvoice
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		// Every subscription shares the same recipient, so allocation must
+		// serialize across all shops using the platform's QRIS.
+		prices, err := db.SelectOne[PlanPrices](ctx,
+			"select pro_price, premium_price from billing_settings where id = 1 for update")
+		if err != nil {
+			return fmt.Errorf("billing: lock prices: %w", err)
+		}
+		price, err := prices.priceFor(plan)
+		if err != nil {
+			return err
+		}
+		config, err := ReadBillingQRIS(ctx)
+		if db.IsNotFound(err) {
+			return ErrBillingQRISMissing
+		}
+		if err != nil {
+			return fmt.Errorf("billing: load config: %w", err)
+		}
 
-	config, found, err := loadBillingConfig(ctx)
+		now := date.Now(ctx)
+		intent, err := model.Query[models.PaymentIntent]().
+			WhereEq("tenant_id", tenant.ID).
+			WhereEq("type", models.IntentSubscription).
+			WhereEq("status", models.IntentPending).
+			WhereEq("subscription_plan", plan).
+			WhereGt("expires_at", now).
+			WhereNotNull("dynamic_qris_string").
+			WhereRaw(`not exists (select 1 from payment_intents as other
+				where other.type = ? and other.status = ?
+				  and other.final_amount = payment_intents.final_amount
+				  and other.id <> payment_intents.id)`, models.IntentSubscription, models.IntentPending).
+			LockForUpdate().
+			First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return fmt.Errorf("billing: read pending invoice: %w", err)
+		}
+		if db.IsNotFound(err) {
+			intent, err = createSubscriptionIntent(ctx, tenant.ID, config.QRISRawString, plan, price, now)
+			if err != nil {
+				return err
+			}
+		}
+
+		invoice = BillingInvoice{
+			Intent:      intent,
+			Plan:        plan,
+			Price:       intent.BaseAmount,
+			Merchant:    stringOrEmpty(config.MerchantName),
+			DynamicQRIS: *intent.DynamicQRISString,
+		}
+		return nil
+	})
+
+	return invoice, err
+}
+
+func createSubscriptionIntent(ctx context.Context, tenantID uuid.UUID, sticker string, plan models.SubscriptionTier, price numeric.Decimal, now time.Time) (models.PaymentIntent, error) {
+	// Recently closed invoices briefly retain their amount for late payments.
+	cooldownCutoff := now.Add(-ExpiredCodeCooldown)
+	rows, err := db.Select[float64](ctx, `select final_amount::float8 from payment_intents
+where type = ?
+  and (status = ?
+    or (status = ? and expires_at > ?)
+    or (status = ? and coalesce(paid_at, expires_at) > ?))
+  and final_amount between ? and ?`,
+		models.IntentSubscription, models.IntentPending,
+		models.IntentExpired, cooldownCutoff, models.IntentPaid, cooldownCutoff,
+		price, price.Add(numeric.FromInt(uniqueCodeMax)),
+	)
 	if err != nil {
-		return BillingInvoice{}, err
+		return models.PaymentIntent{}, fmt.Errorf("billing: read reserved amounts: %w", err)
 	}
-	if !found {
-		return BillingInvoice{}, ErrBillingQRISMissing
+	code, ok := smallestFreeCode(takenCodes(rows, price))
+	if !ok {
+		return models.PaymentIntent{}, exhaustedCodeError{}
 	}
-
-	now := date.Now(ctx)
+	amount := price.Add(numeric.FromInt(int64(code)))
+	dynamic, err := qris.Dynamic(sticker, amount)
+	if err != nil {
+		return models.PaymentIntent{}, fmt.Errorf("billing: build invoice QRIS: %w", err)
+	}
 
 	if _, err := db.Exec(ctx,
 		"update payment_intents set status = ? where tenant_id = ? and type = ? and status = ?",
-		models.IntentExpired, tenant.ID, models.IntentSubscription, models.IntentPending,
+		models.IntentExpired, tenantID, models.IntentSubscription, models.IntentPending,
 	); err != nil {
-		return BillingInvoice{}, fmt.Errorf("billing: retire pending invoice: %w", err)
-	}
-
-	code := 0
-	amount := price
-
-	dynamic, err := qris.Dynamic(config.QRISRawString, amount)
-	if err != nil {
-		return BillingInvoice{}, fmt.Errorf("billing: build invoice QRIS: %w", err)
+		return models.PaymentIntent{}, fmt.Errorf("billing: retire pending invoice: %w", err)
 	}
 
 	intent := models.PaymentIntent{
-		TenantID:          &tenant.ID,
+		TenantID:          &tenantID,
 		Type:              models.IntentSubscription,
+		SubscriptionPlan:  &plan,
 		BaseAmount:        price,
 		UniqueCode:        code,
 		FinalAmount:       amount,
@@ -885,44 +946,10 @@ func Subscribe(ctx context.Context, tenant models.Tenant, plan models.Subscripti
 		CreatedAt:         now,
 	}
 	if err := model.Create(ctx, &intent); err != nil {
-		return BillingInvoice{}, fmt.Errorf("billing: create invoice: %w", err)
+		return models.PaymentIntent{}, fmt.Errorf("billing: create invoice: %w", err)
 	}
 
-	return BillingInvoice{
-		Intent:      intent,
-		Plan:        plan,
-		Price:       price,
-		Merchant:    stringOrEmpty(config.MerchantName),
-		DynamicQRIS: dynamic,
-	}, nil
-}
-
-// planPrice is the monthly price of a paid tier, or false for a free one.
-func planPrice(plan models.SubscriptionTier) (numeric.Decimal, bool) {
-	switch plan {
-	case models.TierPro:
-		return numeric.FromInt(30000), true
-	case models.TierPremium:
-		return numeric.FromInt(80000), true
-	default:
-		return numeric.FromInt(0), false
-	}
-}
-
-// loadBillingConfig reads Larisa's own QRIS sticker, the one row of
-// tenant_payment_configs that has no tenant because it is the platform's.
-func loadBillingConfig(ctx context.Context) (models.TenantPaymentConfig, bool, error) {
-	config, err := db.SelectOne[models.TenantPaymentConfig](ctx,
-		"select * from tenant_payment_configs where tenant_id is null",
-	)
-	if db.IsNotFound(err) {
-		return models.TenantPaymentConfig{}, false, nil
-	}
-	if err != nil {
-		return models.TenantPaymentConfig{}, false, fmt.Errorf("billing: load config: %w", err)
-	}
-
-	return config, true, nil
+	return intent, nil
 }
 
 func stringOrEmpty(value *string) string {
@@ -990,12 +1017,13 @@ func ReceiveNotification(ctx context.Context, input NotificationInput) (Notifica
 		if amount, ok := money.FromText(input.RawText); ok {
 			note.ParsedAmount = &amount
 		}
-		if err := model.Create(ctx, &note); err != nil {
+		inserted, err := storePaymentNotification(ctx, &note)
+		if err != nil {
 			return fmt.Errorf("payment notification: create: %w", err)
 		}
 		result.Notification = note
 
-		if note.ParsedAmount == nil {
+		if !inserted || note.ParsedAmount == nil {
 			return nil
 		}
 
@@ -1029,7 +1057,10 @@ func ReceiveNotification(ctx context.Context, input NotificationInput) (Notifica
 			return expireSiblings(ctx, *intent.TenantID, &intent)
 		}
 
-		if err := activatePlan(ctx, *intent.TenantID, intent.BaseAmount); err != nil {
+		if intent.SubscriptionPlan == nil {
+			return ErrPlanNotBillable
+		}
+		if err := activatePlan(ctx, *intent.TenantID, *intent.SubscriptionPlan); err != nil {
 			return err
 		}
 		result.Activated = true
@@ -1038,6 +1069,39 @@ func ReceiveNotification(ctx context.Context, input NotificationInput) (Notifica
 	})
 
 	return result, err
+}
+
+func storePaymentNotification(ctx context.Context, note *models.PaymentNotification) (bool, error) {
+	if note.ParsedAmount == nil {
+		return true, model.Create(ctx, note)
+	}
+
+	// The listener sends text without a provider transaction ID. Repeated text
+	// in the same account is kept out of automatic settlement.
+	const dedupKey = `coalesce(?::uuid::text, 'platform') || ':' ||
+		encode(sha256(convert_to(btrim(regexp_replace(?::text, '[[:space:]]+', ' ', 'g')), 'UTF8')), 'hex')`
+	note.ID = uuid.New()
+	result, err := db.Exec(ctx, `
+		insert into payment_notifications (id, tenant_id, source_app, raw_text, parsed_amount, received_at, dedup_key)
+		values (?, ?, ?, ?, ?, ?, `+dedupKey+`)
+		on conflict (dedup_key) do nothing`,
+		note.ID, note.TenantID, note.SourceApp, note.RawText, note.ParsedAmount, note.ReceivedAt, note.TenantID, note.RawText)
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if inserted > 0 {
+		return true, nil
+	}
+
+	*note, err = db.SelectOne[models.PaymentNotification](ctx,
+		"select id, tenant_id, source_app, raw_text, parsed_amount, matched_intent_id, received_at from payment_notifications where dedup_key = "+dedupKey,
+		note.TenantID, note.RawText)
+
+	return false, err
 }
 
 // listenerOwner resolves which shop's listener sent the notification, accepting
@@ -1098,7 +1162,16 @@ func matchByAmount(ctx context.Context, paid *numeric.Decimal, tenantID *uuid.UU
 	} else {
 		// A billing listener carries no tenant, so it may only ever match a
 		// platform subscription invoice, never another shop's counter charge.
-		query = query.WhereEq("type", models.IntentSubscription).WhereNull("order_id")
+		intents, err := query.WhereEq("type", models.IntentSubscription).
+			WhereNull("order_id").Limit(2).Get[models.PaymentIntent](ctx)
+		if err != nil {
+			return models.PaymentIntent{}, false, fmt.Errorf("payment intent: match subscription: %w", err)
+		}
+		// Legacy invoices could have the same amount. Keep those payments for reconciliation.
+		if len(intents) != 1 {
+			return models.PaymentIntent{}, false, nil
+		}
+		return intents[0], true, nil
 	}
 
 	intent, err := query.OrderByDesc("created_at").First[models.PaymentIntent](ctx)
@@ -1114,7 +1187,7 @@ func matchByAmount(ctx context.Context, paid *numeric.Decimal, tenantID *uuid.UU
 
 // activatePlan upgrades the owner's tier and pushes the expiry a month from the
 // later of now and the running subscription, so paying early adds time.
-func activatePlan(ctx context.Context, tenantID uuid.UUID, price numeric.Decimal) error {
+func activatePlan(ctx context.Context, tenantID uuid.UUID, tier models.SubscriptionTier) error {
 	tenant, err := model.Find[models.Tenant](ctx, tenantID)
 	if err != nil {
 		return fmt.Errorf("billing: load tenant: %w", err)
@@ -1124,11 +1197,6 @@ func activatePlan(ctx context.Context, tenantID uuid.UUID, price numeric.Decimal
 	start := now
 	if tenant.SubscriptionExpiresAt != nil && tenant.SubscriptionExpiresAt.After(now) {
 		start = *tenant.SubscriptionExpiresAt
-	}
-
-	tier := tierForPrice(price)
-	if tier == models.TierFree {
-		tier = tenant.SubscriptionTier
 	}
 
 	expires := start.AddDate(0, 1, 0)
@@ -1144,16 +1212,4 @@ func activatePlan(ctx context.Context, tenantID uuid.UUID, price numeric.Decimal
 	}
 
 	return nil
-}
-
-// tierForPrice maps a billed plan price back to the tier it buys, comparing by
-// value so a decimal parsed as "30000.00" still matches the plan's price.
-func tierForPrice(price numeric.Decimal) models.SubscriptionTier {
-	for _, plan := range []models.SubscriptionTier{models.TierPro, models.TierPremium} {
-		if amount, ok := planPrice(plan); ok && amount.Cmp(price) == 0 {
-			return plan
-		}
-	}
-
-	return models.TierFree
 }

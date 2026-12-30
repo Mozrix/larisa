@@ -285,7 +285,7 @@ const Riwayat: ResolvedComponent = ({ orders, filters }: Props) => {
                         <p className="font-body-md text-body-md text-on-surface leading-relaxed">
                             Jualan di GoFood, GrabFood, atau ShopeeFood? Gabungkan riwayat pesanan online &amp; hitung
                             potongan komisi otomatis dengan{' '}
-                            <span className="font-semibold text-primary">Paket Premium (Rp 80.000/bln)</span>.
+                            <span className="font-semibold text-primary">Paket Premium</span>.
                         </p>
                     </div>
                     <div className="shrink-0 flex justify-end">

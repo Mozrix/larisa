@@ -2,8 +2,10 @@ import AuthBrand from '@/app/components/AuthBrand';
 import AuthNav from '@/app/components/AuthNav';
 import { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
+import { formatRupiah } from '@/shared/lib/format';
+import type { PlanPrices } from '@/shared/lib/types';
 
-export default function Register() {
+export default function Register({ prices }: { prices: PlanPrices }) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const form = useForm({
@@ -87,7 +89,7 @@ export default function Register() {
                                     Paket Pro (Operasional Internal)
                                 </span>
                                 <span className="font-title-md text-title-md text-on-surface font-bold tabular-nums whitespace-nowrap">
-                                    Rp 30.000 / bln
+                                    {formatRupiah(prices.pro_price)} / bln
                                 </span>
                             </div>
                             <div className="flex items-center justify-between gap-4 pb-3 border-b border-outline-variant/60">
@@ -95,7 +97,7 @@ export default function Register() {
                                     Paket Premium (Omnichannel + Auto Ojol)
                                 </span>
                                 <span className="font-title-md text-title-md text-secondary font-bold tabular-nums whitespace-nowrap">
-                                    Rp 80.000 / bln
+                                    {formatRupiah(prices.premium_price)} / bln
                                 </span>
                             </div>
                             <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">

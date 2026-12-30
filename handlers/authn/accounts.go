@@ -3,13 +3,16 @@ package authn
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"uuid"
 
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
+	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -58,7 +61,7 @@ type LoginForm struct {
 
 func (f *LoginForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Email, rule.Required, rule.Email),
+		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(150)),
 		rule.Field(&f.Password, rule.Required),
 	)
 }
@@ -116,6 +119,9 @@ func Login(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if err := limitPasswordLogin(r, form.Email); err != nil {
+		return web.Fail(err)
+	}
 
 	user, err := model.Query[models.User]().WhereEq("email", form.Email).First(r)
 	if db.IsNotFound(err) {
@@ -144,11 +150,22 @@ func Login(r *web.Request) *web.Response {
 	if user.EmailVerifiedAt == nil {
 		return loginChallenge(r, &user, actions.OTPPurposeRegister)
 	}
-	if services.From(r).OTPLoginEnabled {
+	if requiresLoginOTP(r, &user) {
 		return loginChallenge(r, &user, actions.OTPPurposeLogin)
 	}
 
 	return api.OK(sessionForUser(r, &user, &tenant, sessionTTL))
+}
+
+func limitPasswordLogin(ctx context.Context, email string) error {
+	key := "password-login:" + strings.ToLower(strings.TrimSpace(email))
+	_, err := rate.Attempt(ctx, key, rate.Per(10, 5*time.Minute))
+	return err
+}
+
+func requiresLoginOTP(r *web.Request, user *models.User) bool {
+	return services.From(r).OTPLoginEnabled ||
+		(user.IsSuperAdmin() && config.From(r).App.Env == config.Production)
 }
 
 // Logout revokes the recorded session the bearer token is bound to, so a token
