@@ -12,6 +12,35 @@ import (
 	"app/tests"
 )
 
+func TestCashierCashPaymentCompletesSaleAndFlashesReceiptOnce(t *testing.T) {
+	client := tests.New(t)
+	owner, product := cashierOnShiftWithoutQRISConfig(t, client)
+	const path = "/cashier/orders/cash"
+	form := cartForm(product)
+	form.Set("payment_method", string(models.PaymentCash))
+
+	client.NewBrowser().Post(path, form).AssertRedirect("/login")
+	inertia := client.WithHeader("X-Inertia", "true")
+	version := inertia.Get("/cashier").Header.Get("X-Inertia-Version")
+	cashier := inertia.WithHeader("X-Inertia-Version", version).From("/cashier")
+
+	form.Set("items[0][quantity]", "6")
+	cashier.Post(path, form).AssertRedirectBackWithErrors("items").AssertFlashMissing("cash_receipt")
+	client.AssertDatabaseCount("orders", 0)
+	client.AssertDatabaseHas("raw_materials", db.Values{"tenant_id": owner.Tenant.ID, "current_stock": 500})
+
+	form.Set("items[0][quantity]", "1")
+	cashier.Post(path, form).AssertRedirect("/cashier").
+		AssertFlash("cash_receipt.order.status", string(models.StatusCompleted)).
+		AssertFlash("cash_receipt.order.payment_method", string(models.PaymentCash)).
+		AssertFlash("cash_receipt.items.0.quantity", 1)
+
+	client.AssertDatabaseCount("orders", 1)
+	client.AssertDatabaseCount("payment_intents", 0)
+	client.AssertDatabaseHas("raw_materials", db.Values{"tenant_id": owner.Tenant.ID, "current_stock": 400})
+	cashier.Get("/cashier").AssertOK().AssertFlashMissing("cash_receipt")
+}
+
 // TestCashierManualPaymentStaysDraftUntilPaid is the regression guard: the POS
 // "Cetak Struk" route must never complete a sale on its own. The pre-fix route
 // wrote a COMPLETED order, cut stock, and flashed a receipt, so every receipt

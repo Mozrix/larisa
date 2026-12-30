@@ -3,6 +3,7 @@
 package orders
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -199,6 +200,27 @@ func StorePage(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	return web.Redirect("/cashier")
+}
+
+func StoreCashPage(r *web.Request) *web.Response {
+	form, err := r.Validate[StoreOrder]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if paymentMethod(&form.OrderForm) != models.PaymentCash {
+		return web.Invalid("payment_method", "Pilih pembayaran tunai.")
+	}
+
+	_, result, guard := checkout(r, form, false)
+	if guard != nil {
+		if shortage, ok := errors.AsType[actions.InsufficientStockError](guard.Cause()); ok {
+			return web.Invalid("items", shortage.Error())
+		}
+		return guard
+	}
+
+	inertia.Flash(r, "cash_receipt", services.POSReceipt{Order: result.Order, Items: result.Items})
 	return web.Redirect("/cashier")
 }
 

@@ -331,6 +331,7 @@ export type Flash = {
     success?: unknown;
     error?: unknown;
     receipt?: unknown;
+    cash_receipt?: unknown;
     terminal_token?: unknown;
     pairing_token?: unknown;
     listener_token?: unknown;

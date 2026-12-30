@@ -161,6 +161,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Middleware(pos.ShiftLocked{}).
 		WithHead(head.Head{Title: "Larisa — Kasir POS", TitleTemplate: "%s"})
 	secured.Post("/cashier/orders", orders.StorePage).Middleware(pos.ShiftLocked{})
+	secured.Post("/cashier/orders/cash", orders.StoreCashPage).
+		Middleware(pos.ShiftLocked{}, authn.Roles{Names: []models.Role{models.RoleOwner, models.RoleCashier}})
 	secured.Post("/cashier/orders/{order}/settle", ordersettlements.StorePage).
 		Middleware(pos.ShiftLocked{}, authn.Roles{Names: []models.Role{models.RoleOwner, models.RoleCashier}})
 

@@ -30,10 +30,6 @@ type CartLine = {
     qty: number;
 };
 
-// PaymentMode picks which counter button ran the sale: a manual settlement opens
-// the receipt once it is paid, a QRIS settlement shows the QR dialog.
-type PaymentMode = 'manual' | 'qris';
-
 type Props = {
     products: ProductStock[];
     payment: POSPaymentStatus;
@@ -99,7 +95,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
     const [service, setService] = useState<ServiceMode>('dine-in');
     const [table, setTable] = useState(tables[0]);
     const reference = service === 'dine-in' ? table : 'Antrean A-12';
-    const [paying, setPaying] = useState<PaymentMode | null>(null);
+    const [qrisOpen, setQrisOpen] = useState(false);
     const [receipt, setReceipt] = useState<ShownReceipt | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -151,14 +147,13 @@ export default function Kasir({ products: productStock, payment, qris_configured
 
     // The receipt of a finished sale arrives in the page's one-time flash, so
     // the POS shows it once without keeping it in history.
+    const receiptFlash = page.flash?.cash_receipt ?? page.flash?.receipt;
     useEffect(() => {
-        const flash = page.flash?.receipt;
-
-        if (flash === null || typeof flash !== 'object') {
+        if (receiptFlash === null || typeof receiptFlash !== 'object') {
             return;
         }
 
-        const payload = flash as Receipt;
+        const payload = receiptFlash as Receipt;
 
         if (shownReceipts.current.has(payload.order.id) || dismissedReceiptId.current === payload.order.id) {
             return;
@@ -169,7 +164,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
         const nameById = new Map(products.map((product) => [product.id, product.name]));
 
         showReceipt(buildReceipt(payload, nameById));
-    }, [page.flash?.receipt, products, showReceipt]);
+    }, [receiptFlash, products, showReceipt]);
 
     // "Lihat Struk" hands the last receipt over once more without touching the
     // server, so the one-time flash stays one-time.
@@ -246,7 +241,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
         dismissedReceiptId.current = current.order.id;
         shownReceipts.current.add(current.order.id);
         setReceipt(null);
-        setPaying(null);
+        setQrisOpen(false);
         setProcessing(false);
         setError(null);
         setQuantities({});
@@ -263,27 +258,26 @@ export default function Kasir({ products: productStock, payment, qris_configured
 
         dismissedReceiptId.current = null;
         shownReceipts.current.delete(orderID);
-        setPaying(null);
+        setQrisOpen(false);
         setReopenReceipt((count) => count + 1);
     }, []);
 
     // A QRIS dialog without a charge is a dead end: the cashier closes it and the
     // cart comes back untouched.
-    const closeQris = useCallback(() => setPaying(null), []);
+    const closeQris = useCallback(() => setQrisOpen(false), []);
 
-    // Manual settlement records the sale as a draft sold on cash terms and opens
-    // its charge; the receipt waits for that charge to settle.
-    function payManual() {
-        if (isEmpty || processing) {
+    const cartLocked = processing || qrisOpen || receipt !== null;
+
+    function payCash() {
+        if (isEmpty || cartLocked) {
             return;
         }
 
         setProcessing(true);
-        setPaying('manual');
         setError(null);
 
         router.post(
-            '/cashier/orders',
+            '/cashier/orders/cash',
             {
                 channel: serviceMeta[service].channel,
                 service_identifier: reference,
@@ -291,11 +285,9 @@ export default function Kasir({ products: productStock, payment, qris_configured
                 items: cartItems,
             },
             {
-                onSuccess: () => setProcessing(false),
+                onFinish: () => setProcessing(false),
                 onError: (errors: Record<string, string>) => {
-                    setProcessing(false);
-                    setPaying(null);
-                    setError(Object.values(errors)[0] ?? 'Pesanan tidak dapat disimpan.');
+                    setError(Object.values(errors)[0] ?? 'Pembayaran tunai tidak dapat disimpan.');
                 },
             },
         );
@@ -308,12 +300,12 @@ export default function Kasir({ products: productStock, payment, qris_configured
             return;
         }
 
-        setPaying('qris');
+        setQrisOpen(true);
     }
 
     // The QRIS dialog charges the cart on the server, so the page no longer posts
     // the order itself: that would record the sale twice.
-    const qrisReady = paying === 'qris' && qrisConfigured;
+    const qrisReady = qrisOpen && qrisConfigured;
 
     return (
         <div className="cashier-shell flex h-dvh overflow-hidden bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
@@ -438,7 +430,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                             }`}
                                             key={mode}
                                             type="button"
-                                            disabled={paying !== null}
+                                            disabled={cartLocked}
                                             aria-pressed={isActive}
                                             onClick={() => setService(mode)}
                                         >
@@ -452,7 +444,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                 {service === 'dine-in' ? (
                                     <select
                                         aria-label="Nomor meja"
-                                        disabled={paying !== null}
+                                        disabled={cartLocked}
                                         className="rounded-lg bg-primary-fixed text-primary font-semibold text-sm px-3 py-2 border border-primary-fixed-dim"
                                         value={table}
                                         onChange={(event) => setTable(event.target.value)}
@@ -554,21 +546,19 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                     {error}
                                 </div>
                             )}
-                            {/* Two settled side by side: a manual payment opens the receipt
-                                once it is taken, a QRIS payment opens the QR dialog. */}
                             <div className="flex flex-row gap-3">
                                 <button
                                     className="flex-1 py-3 px-4 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg font-semibold hover:bg-primary transition-all duration-150 active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary-container"
-                                    disabled={isEmpty || processing}
+                                    disabled={isEmpty || cartLocked}
                                     type="button"
-                                    onClick={() => payManual()}
+                                    onClick={payCash}
                                 >
-                                    <span className="material-symbols-outlined text-[20px]">print</span>
-                                    Cetak Struk
+                                    <span className="material-symbols-outlined text-[20px]">payments</span>
+                                    Bayar Cash
                                 </button>
                                 <button
                                     className="flex-1 py-3 px-4 rounded-lg bg-secondary text-on-secondary font-label-lg text-label-lg font-semibold hover:bg-secondary/90 transition-all duration-150 active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-secondary"
-                                    disabled={isEmpty || processing || !qrisConfigured}
+                                    disabled={isEmpty || cartLocked || !qrisConfigured}
                                     title={qrisConfigured ? undefined : 'QRIS belum diatur di Pengaturan'}
                                     type="button"
                                     onClick={() => payQris()}
@@ -579,8 +569,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                             </div>
                             {!qrisConfigured && (
                                 <p className="font-body-sm text-body-sm text-on-surface-variant">
-                                    QRIS belum diatur di Pengaturan. Pembayaran tunai tetap bisa dicatat lewat Cetak
-                                    Struk.
+                                    QRIS belum diatur di Pengaturan. Gunakan Bayar Cash untuk pembayaran tunai.
                                 </p>
                             )}
                         </div>
@@ -607,7 +596,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                     cashierName={cashierName}
                     onClose={closeReceipt}
                     receipt={receipt}
-                    reference={reference}
+                    reference={receipt.order.service_identifier ?? reference}
                 />
             )}
         </div>
