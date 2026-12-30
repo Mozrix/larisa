@@ -6,8 +6,10 @@ import (
 	"uuid"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mailtest"
 	"go.laravel.com/numeric"
 
+	"app/models"
 	"app/tests"
 )
 
@@ -142,7 +144,42 @@ func TestCashierIsForbiddenFromBackOffice(t *testing.T) {
 
 	cashierToken := cashierPOS(t, client, owner.Token, "123456")
 
-	for _, path := range []string{"/api/v1/raw-materials", "/api/v1/reports/finance"} {
+	for _, path := range []string{"/api/v1/raw-materials", "/api/v1/reports/finance", "/api/v1/device-pairings"} {
 		client.WithToken(cashierToken).GetJSON(path).AssertForbidden()
+	}
+}
+
+func TestBackOfficeResourcesAreScopedToTheOwningShop(t *testing.T) {
+	client := tests.New(t)
+	mailtest.New(client)
+	owner := register(t, client, "owner@example.com")
+	other := register(t, client, "other@example.com")
+	shop := client.WithToken(owner.Token)
+	otherShop := client.WithToken(other.Token)
+	product := createProduct(t, client, owner.Token, "Matcha", 15000, 5000)
+	material := createMaterial(t, client, owner.Token, []uuid.UUID{product}, 5000, 100)
+	stockPath := "/api/v1/raw-materials/" + material.String()
+	shop.GetJSON(stockPath).AssertOK()
+	otherShop.GetJSON(stockPath).AssertNotFound()
+	otherShop.GetJSON(stockPath + "/movements").AssertNotFound()
+
+	pairing := shop.PostJSON("/api/v1/device-pairings", map[string]any{"device_name": "Terminal Depan"}).
+		AssertCreated().JSON[struct {
+		Pairing models.DevicePairing `json:"pairing"`
+	}]().Pairing
+	otherShop.DeleteJSON("/api/v1/device-pairings/" + pairing.ID.String()).AssertNotFound()
+	shop.GetJSON("/api/v1/device-pairings").AssertOK().AssertSee("Terminal Depan")
+
+	shop.PostJSON("/api/v1/orders", map[string]any{
+		"channel":            "TAKEAWAY",
+		"service_identifier": "A-12",
+		"items":              []any{map[string]any{"product_id": product.String(), "quantity": 2}},
+	}).AssertCreated()
+	ownReport := shop.GetJSON("/api/v1/reports/finance").AssertOK().JSON[financeResponse]()
+	otherReport := otherShop.GetJSON("/api/v1/reports/finance").AssertOK().JSON[financeResponse]()
+	ownGross, _ := dailyTotals(t, ownReport)
+	otherGross, _ := dailyTotals(t, otherReport)
+	if !ownGross.Equal(numeric.MustParse("30000")) || !otherGross.Equal(numeric.MustParse("0")) {
+		t.Fatalf("expected gross totals of 30000 and 0, got %s and %s", ownGross, otherGross)
 	}
 }

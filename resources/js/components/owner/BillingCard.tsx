@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 
-import type { BillingStatus, PageProps, PaymentIntent, SubscriptionTier } from '@/shared/lib/types';
+import type { BillingStatus, PageProps, PaymentIntent, PlanPrices, SubscriptionTier } from '@/shared/lib/types';
 import { formatRupiah, toNumber } from '@/shared/lib/format';
 import { qrisImage } from '@/shared/lib/qris';
 
@@ -10,12 +10,13 @@ type Props = {
     trialDays?: number;
     expiresAt: string | null;
     billing: BillingStatus;
+    prices: PlanPrices;
 };
 
 type Plan = {
-    tier: SubscriptionTier;
+    tier: 'PRO' | 'PREMIUM';
     label: string;
-    price: string;
+    price: keyof PlanPrices;
     benefits: string[];
     icons: string[];
 };
@@ -24,7 +25,7 @@ const plans: Plan[] = [
     {
         tier: 'PRO',
         label: 'Pro',
-        price: '30000',
+        price: 'pro_price',
         icons: ['point_of_sale', 'inventory_2', 'monitoring', 'receipt_long'],
         benefits: [
             'Kasir PIN dan semua fitur Gratis',
@@ -36,7 +37,7 @@ const plans: Plan[] = [
     {
         tier: 'PREMIUM',
         label: 'Premium',
-        price: '80000',
+        price: 'premium_price',
         icons: ['verified', 'devices', 'sync', 'support_agent'],
         benefits: ['Semua fitur Pro', 'Hubungkan HP kasir', 'Sinkronisasi pesanan ojol', 'Dukungan prioritas'],
     },
@@ -53,8 +54,8 @@ function isUnexpired(intent: PaymentIntent | null): boolean {
 // BillingCard opens a Larisa subscription invoice: picking a plan shows its
 // benefits first, "Lanjut" opens an invoice priced by the server and paid with
 // the platform admin QRIS, and the panel polls it until the listener matches the
-// transfer. The invoice carries no unique code: the owner pays the plan price.
-export default function BillingCard({ tier, expiresAt, billing, trialDays }: Props) {
+// transfer.
+export default function BillingCard({ tier, expiresAt, billing, trialDays, prices }: Props) {
     const page = usePage<PageProps & { billing?: BillingStatus }>();
     const [selected, setSelected] = useState<Plan | null>(null);
     const [invoice, setInvoice] = useState<PaymentIntent | null>(null);
@@ -230,7 +231,8 @@ export default function BillingCard({ tier, expiresAt, billing, trialDays }: Pro
                             <h3 className="font-headline-sm text-headline-sm">{plan.label}</h3>
                         </div>
                         <p className="my-5 text-sm text-on-surface-variant">
-                            <strong className="text-2xl text-on-surface">{formatRupiah(plan.price)}</strong> / bulan
+                            <strong className="text-2xl text-on-surface">{formatRupiah(prices[plan.price])}</strong> /
+                            bulan
                         </p>
                         <ul className="mb-6 flex-1 space-y-3 border-t border-outline-variant pt-5">
                             {plan.benefits.map((benefit, index) => (
@@ -266,7 +268,9 @@ export default function BillingCard({ tier, expiresAt, billing, trialDays }: Pro
                         <div>
                             <p className="font-label-lg text-label-lg text-on-surface">Tagihan Langganan</p>
                             <p className="font-body-sm text-body-sm text-on-surface-variant">
-                                Bayar persis sesuai nominal, tanpa kode unik.
+                                Bayar sesuai total yang tertera.
+                                {invoice.unique_code > 0 &&
+                                    ` Total sudah termasuk kode tagihan ${formatRupiah(invoice.unique_code)}.`}
                             </p>
                         </div>
                         <span className="font-headline-sm text-headline-sm text-on-surface tabular-nums whitespace-nowrap">
@@ -279,7 +283,7 @@ export default function BillingCard({ tier, expiresAt, billing, trialDays }: Pro
                         src={qr}
                     />
                     <p className="font-body-sm text-body-sm text-on-surface-variant text-center">
-                        Pindai dengan e-wallet atau m-banking. Paket aktif otomatis setelah notifikasi pembayaran cocok.
+                        Pindai dengan e-wallet atau m-banking. Paket aktif setelah pembayaran terverifikasi.
                     </p>
                 </div>
             )}
@@ -310,7 +314,7 @@ export default function BillingCard({ tier, expiresAt, billing, trialDays }: Pro
 
                         <div className="px-6 py-4 flex flex-col gap-3">
                             <p className="font-headline-sm text-headline-sm text-on-surface tabular-nums">
-                                {formatRupiah(toNumber(selected.price))}
+                                {formatRupiah(prices[selected.price])}
                                 <span className="font-body-sm text-body-sm text-on-surface-variant"> / bulan</span>
                             </p>
 

@@ -14,7 +14,6 @@ import (
 
 	"app/actions"
 	"app/models"
-	"app/services"
 	"app/services/security"
 	"app/support/clientip"
 )
@@ -33,6 +32,9 @@ func ShowLogin(r *web.Request) *web.Response {
 func StoreLogin(r *web.Request) *web.Response {
 	form, err := r.Validate[LoginForm]()
 	if err != nil {
+		return web.Fail(err)
+	}
+	if err := limitPasswordLogin(r, form.Email); err != nil {
 		return web.Fail(err)
 	}
 
@@ -60,7 +62,7 @@ func StoreLogin(r *web.Request) *web.Response {
 	if user.EmailVerifiedAt == nil {
 		return startSignInChallenge(r, user, actions.OTPPurposeRegister)
 	}
-	if services.From(r).OTPLoginEnabled {
+	if requiresLoginOTP(r, user) {
 		return startSignInChallenge(r, user, actions.OTPPurposeLogin)
 	}
 
@@ -74,7 +76,12 @@ func StoreLogin(r *web.Request) *web.Response {
 
 // ShowRegister renders the free-trial sign-up page.
 func ShowRegister(r *web.Request) *web.Response {
-	return inertia.Render("Auth/Register")
+	prices, err := actions.ReadPlanPrices(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Auth/Register", inertia.Props{"prices": prices})
 }
 
 // StoreRegister creates a shop with its owner account and signs the owner in.

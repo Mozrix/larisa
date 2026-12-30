@@ -13,6 +13,7 @@ import (
 	"app/handlers/admin"
 	"app/handlers/authn"
 	"app/handlers/billing"
+	"app/handlers/billingsettings"
 	"app/handlers/cashiers"
 	"app/handlers/cashiertokens"
 	"app/handlers/cashiertransactions"
@@ -200,6 +201,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	console.Get("/admin/tenants", admin.Tenants).
 		WithHead(head.Head{Title: "Larisa — Data UMKM & Paket", TitleTemplate: "%s"})
 	console.Patch("/admin/tenants/{id}/subscription", admin.UpdateSubscription)
+	console.Get("/admin/billing", billingsettings.Edit).
+		WithHead(head.Head{Title: "Pengaturan Tagihan — Admin Larisa", TitleTemplate: "%s"})
+	console.Put("/admin/billing", billingsettings.Update)
 	console.Get("/admin/sessions", admin.SessionsPage).
 		WithHead(head.Head{Title: "Larisa — Sesi Aktif", TitleTemplate: "%s"})
 	console.Post("/admin/sessions/{id}/revoke", admin.RevokeSessionPage)

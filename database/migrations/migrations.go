@@ -43,4 +43,7 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000340_add_pin_failed_event_to_security_logs", Run: addPINFailedEventToSecurityLogs},
 	{Name: "0001_01_01_000350_add_current_stock_nonnegative_check", Run: addCurrentStockNonNegativeCheck},
 	{Name: "0001_01_01_000360_cap_quantity_checks", Run: capQuantityChecks},
+	{Name: "0001_01_01_000370_deduplicate_payment_notifications", Run: deduplicatePaymentNotifications},
+	{Name: "0001_01_01_000380_reserve_active_subscription_amounts", Run: reserveActiveSubscriptionAmounts},
+	{Name: "0001_01_01_000390_add_billing_settings", Run: addBillingSettings},
 }

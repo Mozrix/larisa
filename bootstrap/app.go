@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -89,6 +90,7 @@ func Options() laravel.Options {
 				Share:     share,
 				ErrorPage: "Error",
 			})
+			m.API.Append(middleware.ThrottlePerMinute(300).WithBucket("api"))
 
 			// Production hardening: a compact access log on stdout and the
 			// SQL-injection tripwire. Both are cheap and neither changes a

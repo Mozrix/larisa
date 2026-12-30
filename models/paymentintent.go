@@ -7,8 +7,7 @@ import (
 	"uuid"
 )
 
-// PaymentIntentType separates a sale at the counter from an owner paying for
-// their Larisa plan, which is why only the latter has no tenant.
+// PaymentIntentType separates counter sales from subscriptions to Larisa.
 type PaymentIntentType string
 
 const (
@@ -40,6 +39,7 @@ type PaymentIntent struct {
 	TenantID          *uuid.UUID          `json:"tenant_id"`
 	OrderID           *uuid.UUID          `json:"order_id"`
 	Type              PaymentIntentType   `json:"type" db:",default"`
+	SubscriptionPlan  *SubscriptionTier   `json:"subscription_plan,omitempty"`
 	BaseAmount        numeric.Decimal     `json:"base_amount"`
 	UniqueCode        int                 `json:"unique_code" db:",default"`
 	FinalAmount       numeric.Decimal     `json:"final_amount"`

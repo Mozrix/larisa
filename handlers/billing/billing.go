@@ -83,14 +83,15 @@ func SubscribePage(r *web.Request) *web.Response {
 	}
 
 	invoice, err := actions.Subscribe(r, *tenant, models.SubscriptionTier(form.Plan))
-	if errors.Is(err, actions.ErrPlanNotBillable) || errors.Is(err, actions.ErrBillingQRISMissing) {
+	if errors.Is(err, actions.ErrPlanNotBillable) || errors.Is(err, actions.ErrBillingQRISMissing) ||
+		errors.Is(err, actions.ErrUniqueCodeExhausted) {
 		return web.Invalid("plan", err.Error())
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "success", "Tagihan langganan "+string(invoice.Plan)+" sebesar "+invoice.Price.String()+" dibuka.")
+	inertia.Flash(r, "success", "Tagihan langganan "+string(invoice.Plan)+" sebesar "+invoice.Intent.FinalAmount.String()+" dibuka.")
 	// The invoice id rides the redirect so the panel opens on this visit only:
 	// navigating away and back never reopens a stale QR.
 	inertia.Flash(r, "billing_intent", invoice.Intent.ID.String())

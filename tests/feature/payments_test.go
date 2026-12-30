@@ -169,6 +169,39 @@ func TestPaymentWebhookRejectsUnknownListener(t *testing.T) {
 	}).AssertStatus(401)
 }
 
+func TestPaymentListenerDeduplicatesDeliveryAfterAmountIsReused(t *testing.T) {
+	client := tests.New(t).Freeze()
+	owner := register(t, client, "owner@example.com")
+	listener := client.WithHeader("X-Listener-Token", configureQRIS(t, client, owner.Token))
+	counter := client.WithToken(owner.Token)
+	const openPath = "/api/v1/pos/payments/qris"
+	const listenerPath = "/api/v1/webhooks/payment-listener"
+	charge := map[string]any{"amount": 25000}
+	first := counter.PostJSON(openPath, charge).AssertCreated().
+		JSON[envelope[intentResponse]]().Data.Intent
+	message := "Pembayaran masuk Rp " + groupThousands(first.FinalAmount.String())
+	listener.PostJSON(listenerPath, map[string]any{"source_app": "DANA", "raw_text": message}).
+		AssertOK().AssertJSONPath("data.matched", true)
+
+	second := counter.PostJSON(openPath, charge).AssertCreated().
+		JSON[envelope[intentResponse]]().Data.Intent
+	if !first.FinalAmount.Equal(second.FinalAmount) {
+		t.Fatal("expected the new charge to reuse the paid amount")
+	}
+
+	listener.PostJSON(listenerPath, map[string]any{
+		"source_app": "DANA",
+		"raw_text":   strings.Replace(message, "masuk ", "masuk  ", 1),
+	}).AssertOK().AssertJSONPath("data.matched", false)
+	client.AssertDatabaseCount("payment_notifications", 1)
+	client.AssertDatabaseHas("payment_intents", db.Values{"id": second.ID, "status": models.IntentPending})
+
+	listener.PostJSON(listenerPath, map[string]any{"source_app": "DANA", "raw_text": message + " dari Aulia"}).
+		AssertOK().AssertJSONPath("data.matched", true)
+	client.AssertDatabaseCount("payment_notifications", 2)
+	client.AssertDatabaseHas("payment_intents", db.Values{"id": second.ID, "status": models.IntentPaid})
+}
+
 // TestCashierCanConfirmAChargeByHand is the manual fallback for a listener that
 // is offline: the cashier settles the charge and a second confirm is refused.
 func TestCashierCanConfirmAChargeByHand(t *testing.T) {

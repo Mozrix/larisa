@@ -100,6 +100,7 @@ export type AdminNavItem = {
 export const adminNav: AdminNavItem[] = [
     { key: 'dashboard', icon: 'dashboard', label: 'Dashboard', href: '/admin/dashboard' },
     { key: 'tenants', icon: 'storefront', label: 'Toko', href: '/admin/tenants' },
+    { key: 'billing', icon: 'qr_code_2', label: 'Tagihan', href: '/admin/billing' },
     { key: 'sessions', icon: 'devices', label: 'Sesi', href: '/admin/sessions' },
     { key: 'security-logs', icon: 'shield', label: 'Keamanan', href: '/admin/security-logs' },
 ];

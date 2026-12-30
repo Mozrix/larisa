@@ -140,9 +140,14 @@ Perintah ini menjalankan server Go, pekerja antrean, dan Vite. Buka [Larisa](htt
 
 ### Email, antrean, dan QRIS
 
-- **Email** — Gunakan SMTP di luar lingkungan lokal. Lihat variabel `SMTP_*` di [.env.example](.env.example). `OTP_LOGIN_ENABLED=true` menambahkan verifikasi email saat masuk.
+- **Email** — Gunakan SMTP di luar lingkungan lokal. Lihat variabel `SMTP_*` di [.env.example](.env.example). Super admin wajib memakai OTP saat masuk di produksi. `OTP_LOGIN_ENABLED=true` juga mewajibkan OTP untuk pemilik toko.
 - **Antrean** — Jika menjalankan server tanpa `npm run dev`, jalankan pekerja antrean secara terpisah dengan `go run . queue:work`.
 - **QRIS** — Atur QRIS toko di [Pengaturan](http://localhost:8000/pengaturan). Untuk pemrosesan otomatis tagihan kedaluwarsa, jalankan `schedule:run` setiap menit melalui penjadwal sistem. Lihat [daftar tugas](commands/schedule.go).
+
+Jika reverse proxy berjalan di host Docker yang sama, publikasikan port
+aplikasi ke loopback, misalnya `127.0.0.1:3000:8000`. Arahkan trafik publik
+melalui reverse proxy dan isi `TRUSTED_PROXIES` hanya dengan alamat proxy
+yang digunakan.
 
 ## Struktur proyek
 
