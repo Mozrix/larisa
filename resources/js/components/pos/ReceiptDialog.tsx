@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import { flushSync } from 'react-dom';
 
 import ReceiptPaper from '@/components/pos/ReceiptPaper';
@@ -14,7 +14,7 @@ type ReceiptDialogProps = {
 
 // ReceiptDialog is the paid receipt on a blurred backdrop, so the counter behind
 // it stays hidden from the customer. X, Tutup, Esc, and the backdrop all close
-// it, and printing drops the dialog first so only the paper reaches the printer.
+// it. The print stylesheet isolates the receipt while the dialog is open.
 export default function ReceiptDialog({ receipt, businessName, cashierName, reference, onClose }: ReceiptDialogProps) {
     useEffect(() => {
         function handleKeydown(event: KeyboardEvent) {
@@ -26,11 +26,6 @@ export default function ReceiptDialog({ receipt, businessName, cashierName, refe
         window.addEventListener('keydown', handleKeydown);
 
         return () => window.removeEventListener('keydown', handleKeydown);
-    }, [onClose]);
-
-    const printReceipt = useCallback(() => {
-        flushSync(onClose);
-        window.print();
     }, [onClose]);
 
     return (
@@ -74,7 +69,7 @@ export default function ReceiptDialog({ receipt, businessName, cashierName, refe
                     <button
                         className="px-4 py-2 rounded-lg bg-primary-container text-on-primary hover:bg-primary font-label-lg text-label-lg font-medium transition-all flex items-center gap-1.5"
                         type="button"
-                        onClick={printReceipt}
+                        onClick={() => window.print()}
                     >
                         <span className="material-symbols-outlined text-[18px]">print</span>
                         Cetak Struk

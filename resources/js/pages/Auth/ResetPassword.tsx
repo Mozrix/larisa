@@ -74,6 +74,7 @@ export default function ResetPassword({ valid, full_name }: Props) {
             </main>
         </div>
     );
+}
 
 type ResetFormProps = {
     fullName: string | undefined;
@@ -179,6 +180,4 @@ function ResetForm({
             </form>
         </>
     );
-}
-
 }
