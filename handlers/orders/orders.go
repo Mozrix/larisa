@@ -150,7 +150,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	tenant, result, guard := checkout(r, form, false)
+	tenant, result, guard := checkout(r, form, apiCheckout)
 	if guard != nil {
 		return guard
 	}
@@ -189,7 +189,7 @@ func StorePage(r *web.Request) *web.Response {
 		}
 	}
 
-	tenant, result, guard := checkout(r, StoreOrder{OrderForm: form.OrderForm}, true)
+	tenant, result, guard := checkout(r, StoreOrder{OrderForm: form.OrderForm}, pendingCheckout)
 	if guard != nil {
 		return guard
 	}
@@ -212,7 +212,7 @@ func StoreCashPage(r *web.Request) *web.Response {
 		return web.Invalid("payment_method", "Pilih pembayaran tunai.")
 	}
 
-	_, result, guard := checkout(r, form, false)
+	_, result, guard := checkout(r, form, cashCheckout)
 	if guard != nil {
 		if shortage, ok := errors.AsType[actions.InsufficientStockError](guard.Cause()); ok {
 			return web.Invalid("items", shortage.Error())
@@ -244,15 +244,25 @@ func Page(r *web.Request) *web.Response {
 	})
 }
 
-// checkout reads the cart a validated counter form carries, either as a finished
-// sale or, with awaitPayment, as a draft that waits for its charge to settle.
-func checkout(r *web.Request, form StoreOrder, awaitPayment bool) (models.Tenant, actions.CheckoutResult, *web.Response) {
+type checkoutMode int
+
+const (
+	apiCheckout checkoutMode = iota
+	pendingCheckout
+	cashCheckout
+)
+
+func checkout(r *web.Request, form StoreOrder, mode checkoutMode) (models.Tenant, actions.CheckoutResult, *web.Response) {
 	cart := &form.OrderForm
 
 	tenant := authn.CurrentTenant(r)
 
-	if guard := validateCart(cart); guard != nil {
+	autoQueue := mode != apiCheckout
+	if guard := validateCart(cart, autoQueue); guard != nil {
 		return models.Tenant{}, actions.CheckoutResult{}, guard
+	}
+	if autoQueue && cart.Channel == models.ChannelDineIn && !tenant.HasTable(cart.ServiceIdentifier) {
+		return models.Tenant{}, actions.CheckoutResult{}, web.Invalid("service_identifier", "Pilih nomor meja yang tersedia di toko ini.")
 	}
 
 	var cashierID *uuid.UUID
@@ -273,7 +283,8 @@ func checkout(r *web.Request, form StoreOrder, awaitPayment bool) (models.Tenant
 		PaymentMethod:     paymentMethod(cart),
 		CashReceived:      cashReceived(cart),
 		Lines:             checkoutLines(cart.Items),
-		AwaitPayment:      awaitPayment,
+		AwaitPayment:      mode == pendingCheckout,
+		AutoQueue:         autoQueue,
 	})
 	if err != nil {
 		return models.Tenant{}, actions.CheckoutResult{}, api.Fail(err)
@@ -349,7 +360,7 @@ func cashReceived(form *OrderForm) *numeric.Decimal {
 	return nil
 }
 
-func validateCart(form *OrderForm) *web.Response {
+func validateCart(form *OrderForm, autoQueue bool) *web.Response {
 	var invalid validation.Errors
 
 	if len(form.Items) == 0 {
@@ -363,7 +374,7 @@ func validateCart(form *OrderForm) *web.Response {
 		}
 	}
 
-	if form.Channel == models.ChannelDineIn || form.Channel == models.ChannelTakeaway {
+	if form.Channel == models.ChannelDineIn || (form.Channel == models.ChannelTakeaway && !autoQueue) {
 		if form.ServiceIdentifier == nil || strings.TrimSpace(*form.ServiceIdentifier) == "" {
 			invalid.Add("service_identifier", "Nomor meja atau nomor antrian wajib diisi.")
 		}

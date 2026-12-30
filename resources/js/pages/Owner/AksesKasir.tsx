@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 
 import CashierFormDialog from '@/components/cashiers/CashierFormDialog';
 import type { CashierFormInput } from '@/components/cashiers/CashierFormDialog';
@@ -7,6 +7,7 @@ import CashierTable from '@/components/cashiers/CashierTable';
 import ResetPinDialog from '@/components/cashiers/ResetPinDialog';
 import TerminalTokenCard from '@/components/cashiers/TerminalTokenCard';
 import ConfirmDialog from '@/shared/components/ui/ConfirmDialog';
+import Dialog from '@/shared/components/ui/Dialog';
 import OwnerLayout from '@/app/layouts/OwnerLayout';
 import type { Cashier, PageProps, TerminalToken } from '@/shared/lib/types';
 import { copyText } from '@/shared/lib/terminal';
@@ -20,6 +21,7 @@ type DialogState =
 
 type Props = {
     cashiers: Cashier[];
+    table_count: number;
 };
 
 function storedTerminal(value: unknown): TerminalToken | null {
@@ -39,7 +41,7 @@ function storedTerminal(value: unknown): TerminalToken | null {
     };
 }
 
-export default function KasirManagement({ cashiers }: Props) {
+export default function KasirManagement({ cashiers, table_count }: Props) {
     const page = usePage<PageProps>();
     const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' });
     const [dialogError, setDialogError] = useState<string | null>(null);
@@ -49,6 +51,8 @@ export default function KasirManagement({ cashiers }: Props) {
     const [copied, setCopied] = useState(false);
     const [rotating, setRotating] = useState(false);
     const [rotateOpen, setRotateOpen] = useState(false);
+    const [tableDialogOpen, setTableDialogOpen] = useState(false);
+    const tableForm = useForm({ table_count });
 
     const businessName = page.props.auth?.tenant.business_name ?? 'Toko Anda';
 
@@ -209,6 +213,21 @@ export default function KasirManagement({ cashiers }: Props) {
                     <p className="font-body-md text-body-md text-on-surface-variant mt-1">
                         {businessName} • Kelola akun kasir shift dan token otorisasi perangkat kasir toko Anda.
                     </p>
+                    <div className="mt-2 flex items-center gap-2 text-sm text-on-surface-variant">
+                        <span>{table_count} meja</span>
+                        <span aria-hidden="true">·</span>
+                        <button
+                            className="font-semibold text-primary hover:underline"
+                            type="button"
+                            onClick={() => {
+                                tableForm.setData('table_count', table_count);
+                                tableForm.clearErrors();
+                                setTableDialogOpen(true);
+                            }}
+                        >
+                            Atur meja
+                        </button>
+                    </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                     <Link
@@ -298,6 +317,62 @@ export default function KasirManagement({ cashiers }: Props) {
                         tetap utuh.
                     </p>
                 </ConfirmDialog>
+            )}
+            {tableDialogOpen && (
+                <Dialog
+                    title="Atur meja"
+                    onClose={() => {
+                        if (!tableForm.processing) setTableDialogOpen(false);
+                    }}
+                >
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            tableForm.put('/kasir/meja', {
+                                preserveScroll: true,
+                                onSuccess: () => setTableDialogOpen(false),
+                            });
+                        }}
+                    >
+                        <label className="block text-sm font-semibold" htmlFor="table-count">
+                            Jumlah meja
+                        </label>
+                        <input
+                            id="table-count"
+                            className="mt-2 h-10 w-full rounded-lg border border-outline-variant px-3"
+                            type="number"
+                            min={1}
+                            max={999}
+                            required
+                            value={tableForm.data.table_count || ''}
+                            onChange={(event) => tableForm.setData('table_count', Number(event.target.value))}
+                            aria-invalid={Boolean(tableForm.errors.table_count)}
+                            aria-describedby={tableForm.errors.table_count ? 'table-count-error' : undefined}
+                        />
+                        {tableForm.errors.table_count && (
+                            <p className="mt-1 text-sm text-error" id="table-count-error" role="alert">
+                                {tableForm.errors.table_count}
+                            </p>
+                        )}
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                className="rounded-lg px-4 py-2 text-sm font-semibold hover:bg-surface-container"
+                                type="button"
+                                disabled={tableForm.processing}
+                                onClick={() => setTableDialogOpen(false)}
+                            >
+                                Batal
+                            </button>
+                            <button
+                                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary disabled:opacity-60"
+                                type="submit"
+                                disabled={tableForm.processing}
+                            >
+                                {tableForm.processing ? 'Menyimpan…' : 'Simpan'}
+                            </button>
+                        </div>
+                    </form>
+                </Dialog>
             )}
             {rotateOpen && (
                 <ConfirmDialog

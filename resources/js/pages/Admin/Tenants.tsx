@@ -16,8 +16,13 @@ export default function AdminTenants({ tenants, filters }: Props) {
 
     return (
         <AdminLayout active="tenants" title="Toko dan langganan" subtitle="Kelola paket dan akses setiap toko.">
-            <TenantFilterBar filters={filters} />
-            <TenantTable tenants={tenants} onManage={setManaged} />
+            <section
+                aria-label="Daftar toko"
+                className="min-w-0 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest"
+            >
+                <TenantFilterBar filters={filters} />
+                <TenantTable tenants={tenants} onManage={setManaged} />
+            </section>
             {managed !== null && (
                 <SubscriptionDialog key={managed.id} tenant={managed} onClose={() => setManaged(null)} />
             )}

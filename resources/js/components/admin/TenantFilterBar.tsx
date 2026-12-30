@@ -39,10 +39,10 @@ export default function TenantFilterBar({ filters }: { filters: AdminTenantFilte
 
     return (
         <form
-            className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3 bg-surface-container-lowest p-4 rounded-xl border border-outline-variant shadow-sm"
+            className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 border-b border-outline-variant p-3 sm:flex sm:flex-wrap sm:p-4"
             onSubmit={submit}
         >
-            <div className="relative flex-1 lg:min-w-48">
+            <div className="relative col-span-2 min-w-0 sm:min-w-44 sm:flex-1">
                 <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none">
                     search
                 </span>
@@ -57,7 +57,7 @@ export default function TenantFilterBar({ filters }: { filters: AdminTenantFilte
             </div>
             <select
                 aria-label="Filter paket"
-                className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
+                className="row-start-2 h-10 min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 text-sm text-on-surface focus:outline-none focus:border-primary-container"
                 value={tier}
                 onChange={(event) => {
                     setTier(event.target.value);
@@ -72,7 +72,7 @@ export default function TenantFilterBar({ filters }: { filters: AdminTenantFilte
             </select>
             <select
                 aria-label="Filter status"
-                className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
+                className="row-start-2 h-10 min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 text-sm text-on-surface focus:outline-none focus:border-primary-container"
                 value={status}
                 onChange={(event) => {
                     setStatus(event.target.value);
@@ -86,16 +86,16 @@ export default function TenantFilterBar({ filters }: { filters: AdminTenantFilte
                 ))}
             </select>
             <button
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary-container text-on-primary hover:bg-primary font-label-lg text-label-lg transition-colors duration-150 active:scale-[0.98]"
+                className="col-start-3 row-start-1 inline-flex h-10 items-center justify-center rounded-lg bg-primary-container px-3 text-sm font-semibold text-on-primary hover:bg-primary"
                 type="submit"
             >
-                <span className="material-symbols-outlined text-[18px]">filter_alt</span>
-                <span>Cari</span>
+                Cari
             </button>
             {(q || tier || status || filters.q || filters.tier || filters.status) && (
                 <button
                     type="button"
-                    className="text-sm font-semibold text-primary-container hover:underline"
+                    aria-label="Hapus filter"
+                    className="col-start-3 row-start-2 px-1 text-sm font-semibold text-primary-container hover:underline"
                     onClick={() => {
                         setQ('');
                         setTier('');
@@ -103,7 +103,7 @@ export default function TenantFilterBar({ filters }: { filters: AdminTenantFilte
                         apply({ q: '', tier: '', status: '' });
                     }}
                 >
-                    Hapus filter
+                    Reset
                 </button>
             )}
         </form>

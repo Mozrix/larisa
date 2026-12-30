@@ -2,7 +2,9 @@
 package settings
 
 import (
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -10,8 +12,31 @@ import (
 
 	"app/actions"
 	"app/handlers/authn"
+	"app/models"
 	"app/services"
 )
+
+type tableSettings struct {
+	TableCount int `json:"table_count"`
+}
+
+func (f *tableSettings) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.TableCount, rule.Required, rule.Min(1), rule.Max(models.MaxTableCount)))
+}
+
+func UpdateTablesPage(r *web.Request) *web.Response {
+	form, err := r.Validate[tableSettings]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	tenant := authn.CurrentTenant(r)
+	if err := model.Update(r, tenant, db.Values{"table_count": form.TableCount}); err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Flash(r, "success", "Jumlah meja disimpan.")
+	return web.Redirect("/kasir")
+}
 
 type UpdateSettings struct {
 	BusinessName            validation.Sometimes[string]          `json:"business_name"`
