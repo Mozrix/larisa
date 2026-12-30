@@ -61,6 +61,7 @@ func Page(r *web.Request) *web.Response {
 		"products":        products,
 		"payment":         payment,
 		"qris_configured": qrisConfigured,
+		"table_count":     tenant.TableCount,
 	})
 }
 

@@ -46,4 +46,6 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000370_deduplicate_payment_notifications", Run: deduplicatePaymentNotifications},
 	{Name: "0001_01_01_000380_reserve_active_subscription_amounts", Run: reserveActiveSubscriptionAmounts},
 	{Name: "0001_01_01_000390_add_billing_settings", Run: addBillingSettings},
+	{Name: "0001_01_01_000400_create_takeaway_queues", Run: createTakeawayQueues},
+	{Name: "0001_01_01_000410_add_tenant_table_count", Run: addTenantTableCount},
 }

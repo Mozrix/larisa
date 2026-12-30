@@ -146,6 +146,9 @@ func OpenIntentPage(r *web.Request) *web.Response {
 	if buildErr != nil {
 		return web.Invalid("items", buildErr.Error())
 	}
+	if form.Channel == models.ChannelDineIn && !tenant.HasTable(trimToNil(form.ServiceIdentifier)) {
+		return web.Invalid("service_identifier", "Pilih nomor meja yang tersedia di toko ini.")
+	}
 
 	// Check the sticker before the draft order is written, so an unconfigured
 	// shop gets a field error and never a stray PENDING_PAYMENT order.
@@ -164,6 +167,7 @@ func OpenIntentPage(r *web.Request) *web.Response {
 		Channel:           form.Channel,
 		ServiceIdentifier: trimToNil(form.ServiceIdentifier),
 		PaymentMethod:     models.PaymentQRIS,
+		AutoQueue:         true,
 		Lines:             lines,
 	})
 	if err != nil {

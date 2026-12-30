@@ -70,7 +70,7 @@ func Page(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Owner/AksesKasir", inertia.Props{"cashiers": cashiers})
+	return inertia.Render("Owner/AksesKasir", inertia.Props{"cashiers": cashiers, "table_count": tenant.TableCount})
 }
 
 // Store adds a cashier who can immediately sign in with the given PIN.

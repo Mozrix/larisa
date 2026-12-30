@@ -34,6 +34,7 @@ type Props = {
     products: ProductStock[];
     payment: POSPaymentStatus;
     qris_configured: boolean;
+    table_count: number;
 };
 
 const CRITICAL_STOCK = 5;
@@ -49,7 +50,6 @@ const categoryBadge: Record<string, string> = {
     'Non-Kopi': 'bg-secondary-fixed/50 text-on-secondary-fixed',
 };
 
-const tables = Array.from({ length: 10 }, (_, i) => 'Meja ' + String(i + 1).padStart(2, '0'));
 const serviceMeta = {
     'dine-in': { label: 'Makan di tempat', channel: 'DINE_IN' },
     takeaway: { label: 'Bawa pulang', channel: 'TAKEAWAY' },
@@ -85,7 +85,12 @@ function stockBadge(stock: number | null) {
     };
 }
 
-export default function Kasir({ products: productStock, payment, qris_configured: qrisConfigured }: Props) {
+export default function Kasir({
+    products: productStock,
+    payment,
+    qris_configured: qrisConfigured,
+    table_count,
+}: Props) {
     const page = usePage<PageProps>();
     const account = page.props.auth ?? null;
     const products = useMemo(() => productStock.map(toProduct), [productStock]);
@@ -93,8 +98,13 @@ export default function Kasir({ products: productStock, payment, qris_configured
     const [category, setCategory] = useState<'all' | 'Kopi' | 'Non-Kopi'>('all');
     const [quantities, setQuantities] = useState<Record<string, number>>({});
     const [service, setService] = useState<ServiceMode>('dine-in');
+    const tables = useMemo(
+        () => Array.from({ length: table_count }, (_, index) => 'Meja ' + String(index + 1).padStart(2, '0')),
+        [table_count],
+    );
     const [table, setTable] = useState(tables[0]);
-    const reference = service === 'dine-in' ? table : 'Antrean A-12';
+    const selectedTable = tables.includes(table) ? table : tables[0];
+    const reference = service === 'dine-in' ? selectedTable : null;
     const [qrisOpen, setQrisOpen] = useState(false);
     const [receipt, setReceipt] = useState<ShownReceipt | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -446,7 +456,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                         aria-label="Nomor meja"
                                         disabled={cartLocked}
                                         className="rounded-lg bg-primary-fixed text-primary font-semibold text-sm px-3 py-2 border border-primary-fixed-dim"
-                                        value={table}
+                                        value={selectedTable}
                                         onChange={(event) => setTable(event.target.value)}
                                     >
                                         {tables.map((name) => (
@@ -456,7 +466,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                                         ))}
                                     </select>
                                 ) : (
-                                    <span className="text-sm font-semibold text-primary-container">{reference}</span>
+                                    <span className="text-sm font-semibold text-primary-container">Nomor otomatis</span>
                                 )}
                             </div>
                             {/* Itemized Cart Rows */}
@@ -596,7 +606,7 @@ export default function Kasir({ products: productStock, payment, qris_configured
                     cashierName={cashierName}
                     onClose={closeReceipt}
                     receipt={receipt}
-                    reference={receipt.order.service_identifier ?? reference}
+                    reference={receipt.order.service_identifier ?? reference ?? ''}
                 />
             )}
         </div>

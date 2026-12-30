@@ -28,8 +28,11 @@ export default function QrisPaymentCard({ initial }: Props) {
     const [token, setToken] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [reading, setReading] = useState(false);
+    const [fileReady, setFileReady] = useState(false);
     const [copied, setCopied] = useState(false);
-    const fileRef = useRef<HTMLInputElement>(null);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const disabled = busy || reading;
 
     useEffect(() => {
         setAutoVerify(initial.is_auto_verify_enabled);
@@ -65,17 +68,29 @@ export default function QrisPaymentCard({ initial }: Props) {
 
     async function handleFile(file: File) {
         setError(null);
+        setPayload('');
+        setFileReady(false);
+        setReading(true);
 
         try {
             const text = file.type.startsWith('image/') ? await decodeQRISFile(file) : await readFileText(file);
-            setPayload(text);
+            if (text.trim() === '') {
+                throw new Error('File QRIS kosong.');
+            }
+            setPayload(text.trim());
+            setFileReady(true);
         } catch (decodeError) {
+            if (fileInput.current !== null) {
+                fileInput.current.value = '';
+            }
             setError(decodeError instanceof Error ? decodeError.message : 'QRIS tidak dapat dibaca.');
+        } finally {
+            setReading(false);
         }
     }
 
     function saveQRIS() {
-        if (busy) {
+        if (disabled) {
             return;
         }
 
@@ -99,6 +114,10 @@ export default function QrisPaymentCard({ initial }: Props) {
                 preserveScroll: true,
                 onSuccess: () => {
                     setPayload('');
+                    setFileReady(false);
+                    if (fileInput.current !== null) {
+                        fileInput.current.value = '';
+                    }
                     setError(null);
                 },
                 onError: (errors: Record<string, string>) => {
@@ -112,7 +131,7 @@ export default function QrisPaymentCard({ initial }: Props) {
     // Rotating needs no sticker in the form: it only mints a new token, which
     // retires the one already on the listener phone.
     function rotateListenerToken() {
-        if (busy) {
+        if (disabled) {
             return;
         }
 
@@ -142,7 +161,7 @@ export default function QrisPaymentCard({ initial }: Props) {
     // A saved sticker is toggled on the server right away; before the first save
     // the choice is only kept locally and sent along with the sticker.
     function toggleAutoVerify() {
-        if (busy) {
+        if (disabled) {
             return;
         }
 
@@ -184,29 +203,31 @@ export default function QrisPaymentCard({ initial }: Props) {
             setError('Clipboard tidak tersedia. Salin token secara manual.');
         }
     }
-
-
     return (
         <section className="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col gap-4">
             <div>
                 <h2 className="font-headline-sm text-headline-sm text-on-surface">Pembayaran QRIS</h2>
                 <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                    Unggah foto stiker QRIS statis milik toko. Kasir memakai QR dinamis per transaksi dan tetap bisa
-                    memakai QRIS statis sebagai cadangan.
+                    Gunakan QRIS statis milik toko untuk membuat tagihan QRIS di kasir.
                 </p>
             </div>
 
-            {merchant !== null && <p className="font-label-lg text-label-lg text-secondary">Merchant: {merchant}</p>}
+            {merchant !== null && <p className="break-words text-sm font-medium text-on-surface">{merchant}</p>}
 
-            <div>
-                <label className="block font-label-lg text-label-lg text-on-surface mb-1.5" htmlFor="qris-file">
-                    Gambar atau String QRIS
+            <div className="min-w-0">
+                <label className="block text-sm font-semibold text-on-surface" htmlFor="qris-file">
+                    Gambar QRIS statis
                 </label>
+                <p id="qris-file-help" className="mt-1 text-sm text-on-surface-variant">
+                    Pilih foto atau tangkapan layar QRIS. File teks QRIS juga bisa digunakan.
+                </p>
                 <input
                     accept="image/*,.txt"
-                    className="block w-full font-body-sm text-body-sm text-on-surface-variant"
+                    aria-describedby="qris-file-help"
+                    className="mt-3 w-full cursor-pointer rounded-lg border border-outline-variant p-2 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-primary-fixed file:px-3 file:py-1.5 file:font-semibold file:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={disabled}
                     id="qris-file"
-                    ref={fileRef}
+                    ref={fileInput}
                     type="file"
                     onChange={(event) => {
                         const file = event.target.files?.[0];
@@ -215,12 +236,35 @@ export default function QrisPaymentCard({ initial }: Props) {
                         }
                     }}
                 />
-                <textarea
-                    className="mt-2 w-full min-h-20 px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-mono text-xs text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15 transition-colors"
-                    placeholder="00020101021126..."
-                    value={payload}
-                    onChange={(event) => setPayload(event.target.value)}
-                />
+                {reading && (
+                    <p role="status" className="mt-2 text-sm text-on-surface-variant">
+                        Membaca QRIS…
+                    </p>
+                )}
+                {fileReady && (
+                    <p role="status" className="mt-2 text-sm text-on-surface-variant">
+                        QRIS siap disimpan.
+                    </p>
+                )}
+                <details className="mt-3">
+                    <summary className="w-fit cursor-pointer text-sm font-semibold text-primary">
+                        Masukkan kode QRIS
+                    </summary>
+                    <textarea
+                        aria-label="Kode QRIS"
+                        className="mt-2 min-h-20 w-full rounded-lg border border-outline-variant px-3 py-2 font-mono text-xs text-on-surface focus:border-primary"
+                        disabled={disabled}
+                        value={payload}
+                        onChange={(event) => {
+                            if (fileReady && fileInput.current !== null) {
+                                fileInput.current.value = '';
+                            }
+                            setFileReady(false);
+                            setError(null);
+                            setPayload(event.target.value);
+                        }}
+                    />
+                </details>
             </div>
 
             {error !== null && (
@@ -232,13 +276,13 @@ export default function QrisPaymentCard({ initial }: Props) {
                 </div>
             )}
 
-            <label className="flex items-center gap-3 font-body-md text-body-md text-on-surface">
+            <label className="flex items-center gap-3 border-t border-outline-variant pt-4 text-sm text-on-surface">
                 <input
                     checked={autoVerify}
                     className="h-4 w-4"
-                    disabled={!hasListener}
+                    disabled={!hasListener || disabled}
                     type="checkbox"
-                    onChange={() => void toggleAutoVerify()}
+                    onChange={() => toggleAutoVerify()}
                 />
                 <span>Verifikasi otomatis dari notifikasi Android</span>
             </label>
@@ -246,7 +290,7 @@ export default function QrisPaymentCard({ initial }: Props) {
             <div className="flex flex-wrap gap-2">
                 <button
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150 active:scale-[0.98] disabled:opacity-60"
-                    disabled={busy}
+                    disabled={disabled}
                     type="button"
                     onClick={() => saveQRIS()}
                 >
@@ -255,7 +299,7 @@ export default function QrisPaymentCard({ initial }: Props) {
                 {hasListener && (
                     <button
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container transition-colors duration-150 active:scale-[0.98] disabled:opacity-60"
-                        disabled={busy}
+                        disabled={disabled}
                         type="button"
                         onClick={rotateListenerToken}
                     >
@@ -286,4 +330,3 @@ export default function QrisPaymentCard({ initial }: Props) {
         </section>
     );
 }
-

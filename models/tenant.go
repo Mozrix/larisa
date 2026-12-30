@@ -1,6 +1,9 @@
 package models
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -38,6 +41,7 @@ func TierRank(tier SubscriptionTier) int {
 type Tenant struct {
 	ID                        uuid.UUID        `json:"id"`
 	BusinessName              string           `json:"business_name"`
+	TableCount                int              `json:"table_count" db:",default"`
 	SubscriptionTier          SubscriptionTier `json:"subscription_tier" db:",default"`
 	TrialEndsAt               time.Time        `json:"trial_ends_at" db:",default"`
 	SubscriptionExpiresAt     *time.Time       `json:"subscription_expires_at"`
@@ -54,6 +58,17 @@ type Tenant struct {
 
 func (Tenant) TableName() string {
 	return "tenants"
+}
+
+const MaxTableCount = 999
+
+func (t Tenant) HasTable(reference *string) bool {
+	if reference == nil {
+		return false
+	}
+	number, found := strings.CutPrefix(*reference, "Meja ")
+	value, err := strconv.Atoi(number)
+	return found && err == nil && value > 0 && value <= t.TableCount && number == fmt.Sprintf("%02d", value)
 }
 
 func (t Tenant) Status() TenantStatus {

@@ -12,7 +12,7 @@ type Props = {
     // server prices, so the charge never trusts a client-side amount.
     cart: { product_id: string; quantity: number }[];
     channel: string;
-    serviceIdentifier: string;
+    serviceIdentifier: string | null;
     // reopenSignal counts the cashier's clicks on "Lihat Struk", so the last
     // receipt of a settled charge can be shown again after it was closed.
     reopenSignal: number;

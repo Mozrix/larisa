@@ -3,6 +3,7 @@ package feature_test
 import (
 	"net/url"
 	"testing"
+	"time"
 	"uuid"
 
 	"go.laravel.com/db"
@@ -27,18 +28,94 @@ func TestCashierCashPaymentCompletesSaleAndFlashesReceiptOnce(t *testing.T) {
 	form.Set("items[0][quantity]", "6")
 	cashier.Post(path, form).AssertRedirectBackWithErrors("items").AssertFlashMissing("cash_receipt")
 	client.AssertDatabaseCount("orders", 0)
+	client.AssertDatabaseCount("takeaway_queues", 0)
 	client.AssertDatabaseHas("raw_materials", db.Values{"tenant_id": owner.Tenant.ID, "current_stock": 500})
 
 	form.Set("items[0][quantity]", "1")
 	cashier.Post(path, form).AssertRedirect("/cashier").
 		AssertFlash("cash_receipt.order.status", string(models.StatusCompleted)).
 		AssertFlash("cash_receipt.order.payment_method", string(models.PaymentCash)).
+		AssertFlash("cash_receipt.order.service_identifier", "A-01").
 		AssertFlash("cash_receipt.items.0.quantity", 1)
 
 	client.AssertDatabaseCount("orders", 1)
 	client.AssertDatabaseCount("payment_intents", 0)
 	client.AssertDatabaseHas("raw_materials", db.Values{"tenant_id": owner.Tenant.ID, "current_stock": 400})
 	cashier.Get("/cashier").AssertOK().AssertFlashMissing("cash_receipt")
+}
+
+func TestCashierTakeawayQueueRollsOverAndResetsAtWIBMidnight(t *testing.T) {
+	tomorrow := time.Now().UTC().AddDate(0, 0, 1)
+	client := tests.New(t).TravelTo(time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 16, 58, 0, 0, time.UTC))
+	owner, product := cashierOnShiftWithoutQRISConfig(t, client)
+	configureQRIS(t, client, owner.Token)
+	inertia := client.WithHeader("X-Inertia", "true")
+	version := inertia.Get("/cashier").Header.Get("X-Inertia-Version")
+	cashier := inertia.WithHeader("X-Inertia-Version", version).From("/cashier")
+	form := cartForm(product)
+	form.Del("service_identifier")
+	form.Set("payment_method", string(models.PaymentCash))
+
+	cashier.Post("/cashier/orders/cash", form).AssertRedirect("/cashier").
+		AssertFlash("cash_receipt.order.service_identifier", "A-01")
+	if _, err := db.Table("takeaway_queues").WhereEq("tenant_id", owner.Tenant.ID).
+		Update(client.Context(), db.Values{"last_number": 98}); err != nil {
+		t.Fatal(err)
+	}
+
+	cashier.Post("/cashier/orders/cash", form).AssertRedirect("/cashier").
+		AssertFlash("cash_receipt.order.service_identifier", "A-99")
+	cashier.Post("/cashier/payments/qris", form).AssertRedirect("/cashier")
+	cashier.Get("/cashier/payments/qris").AssertOK().AssertJSONPath("data.order.service_identifier", "B-01")
+
+	form.Set("channel", string(models.ChannelDineIn))
+	form.Set("service_identifier", "Meja 02")
+	cashier.Post("/cashier/orders/cash", form).AssertRedirect("/cashier").
+		AssertFlash("cash_receipt.order.service_identifier", "Meja 02")
+	client.AssertDatabaseHas("takeaway_queues", db.Values{"tenant_id": owner.Tenant.ID, "last_number": 100})
+
+	client.Travel(3 * time.Minute)
+	form.Set("channel", string(models.ChannelTakeaway))
+	form.Del("service_identifier")
+	cashier.Post("/cashier/orders/cash", form).AssertRedirect("/cashier").
+		AssertFlash("cash_receipt.order.service_identifier", "A-01")
+	client.AssertDatabaseCount("takeaway_queues", 2)
+}
+
+func TestCashierTableCountIsScopedToTheShopAndKeepsPendingOrders(t *testing.T) {
+	client := tests.New(t)
+	shopB, product := cashierOnShiftWithoutQRISConfig(t, client)
+	shopA := register(t, client, "tenant-a@example.com")
+	configureQRIS(t, client, shopB.Token)
+	const settingsPath = "/kasir/meja"
+
+	client.Put(settingsPath, url.Values{"table_count": {"24"}}).AssertForbidden()
+	ownerA := client.NewBrowser().ActingAs(&shopA.User).From("/kasir")
+	ownerB := client.NewBrowser().ActingAs(&shopB.User).From("/kasir")
+	ownerA.Get("/kasir").AssertOK().AssertInertia("Owner/AksesKasir").AssertProp("table_count", 10)
+	ownerB.Put(settingsPath, url.Values{"table_count": {"0"}}).AssertRedirectBackWithErrors("table_count")
+	ownerA.Put(settingsPath, url.Values{"table_count": {"24"}}).AssertRedirect("/kasir")
+	ownerB.Put(settingsPath, url.Values{"table_count": {"18"}}).AssertRedirect("/kasir")
+	ownerA.Get("/cashier").AssertOK().AssertInertia("Cashier/Pos").AssertProp("table_count", 24)
+	client.Get("/cashier").AssertOK().AssertInertia("Cashier/Pos").AssertProp("table_count", 18)
+
+	form := cartForm(product)
+	form.Set("channel", string(models.ChannelDineIn))
+	form.Set("payment_method", string(models.PaymentCash))
+	form.Set("service_identifier", "Meja 24")
+	browser := client.From("/cashier")
+	browser.Post("/cashier/orders/cash", form).AssertRedirectBackWithErrors("service_identifier")
+	browser.Post("/cashier/payments/qris", form).AssertRedirectBackWithErrors("service_identifier")
+	client.AssertDatabaseCount("orders", 0)
+
+	form.Set("service_identifier", "Meja 18")
+	browser.Post("/cashier/payments/qris", form).AssertRedirect("/cashier")
+	intentID, orderID, _ := latestIntent(t, client, shopB.Tenant.ID)
+	ownerB.Put(settingsPath, url.Values{"table_count": {"10"}}).AssertRedirect("/kasir")
+	browser.Post("/cashier/payments/"+intentID+"/confirm", url.Values{}).AssertRedirect("/cashier")
+	client.AssertDatabaseHas("orders", db.Values{
+		"id": orderID, "status": models.StatusCompleted, "service_identifier": "Meja 18",
+	})
 }
 
 // TestCashierManualPaymentStaysDraftUntilPaid is the regression guard: the POS

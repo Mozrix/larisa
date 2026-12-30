@@ -35,6 +35,7 @@ type CheckoutInput struct {
 	PaymentMethod     models.PaymentMethod
 	CashReceived      *numeric.Decimal
 	Lines             []Line
+	AutoQueue         bool
 	// AwaitPayment writes the order as a PENDING_PAYMENT draft instead of a
 	// completed sale: no stock moves and no revenue is booked until its charge
 	// settles, so the counter only prints after the money arrives.
@@ -77,13 +78,18 @@ func OpenDraftOrder(ctx context.Context, tenant *models.Tenant, input CheckoutIn
 	var draft DraftOrder
 
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		now := date.Now(ctx)
+		reference, err := serviceReference(ctx, tenant.ID, input, now)
+		if err != nil {
+			return err
+		}
 		order := models.Order{
 			TenantID:           tenant.ID,
 			CashierID:          input.CashierID,
-			OrderNumber:        orderNumber(input.Channel, date.Now(ctx)),
+			OrderNumber:        orderNumber(input.Channel, now),
 			Channel:            input.Channel,
 			ExternalOrderID:    input.ExternalOrderID,
-			ServiceIdentifier:  input.ServiceIdentifier,
+			ServiceIdentifier:  reference,
 			Status:             models.StatusPendingPayment,
 			GrossAmount:        gross,
 			TaxAmount:          tax,
@@ -110,6 +116,30 @@ func OpenDraftOrder(ctx context.Context, tenant *models.Tenant, input CheckoutIn
 	}
 
 	return draft, nil
+}
+
+func serviceReference(ctx context.Context, tenantID uuid.UUID, input CheckoutInput, now time.Time) (*string, error) {
+	if !input.AutoQueue || input.Channel != models.ChannelTakeaway {
+		return input.ServiceIdentifier, nil
+	}
+
+	sequence, err := db.SelectOne[int64](ctx, `
+		insert into takeaway_queues (tenant_id, queue_date, last_number)
+		values (?, cast(? as date), 1)
+		on conflict (tenant_id, queue_date) do update
+		set last_number = takeaway_queues.last_number + 1
+		returning last_number`, tenantID, now.In(wib).Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("allocate takeaway number: %w", err)
+	}
+
+	const numbersPerPrefix = 99
+	prefix := ""
+	for block := (sequence-1)/numbersPerPrefix + 1; block > 0; block = (block - 1) / 26 {
+		prefix = string(rune('A'+(block-1)%26)) + prefix
+	}
+	reference := fmt.Sprintf("%s-%02d", prefix, (sequence-1)%numbersPerPrefix+1)
+	return &reference, nil
 }
 
 // EmptyCartError reports a charge opened without a single line.
@@ -476,13 +506,18 @@ func Checkout(ctx context.Context, tenant *models.Tenant, input CheckoutInput) (
 	var result CheckoutResult
 
 	err = db.Transaction(ctx, func(ctx context.Context) error {
+		now := date.Now(ctx)
+		reference, err := serviceReference(ctx, tenant.ID, input, now)
+		if err != nil {
+			return err
+		}
 		order := models.Order{
 			TenantID:           tenant.ID,
 			CashierID:          input.CashierID,
-			OrderNumber:        orderNumber(input.Channel, date.Now(ctx)),
+			OrderNumber:        orderNumber(input.Channel, now),
 			Channel:            input.Channel,
 			ExternalOrderID:    input.ExternalOrderID,
-			ServiceIdentifier:  input.ServiceIdentifier,
+			ServiceIdentifier:  reference,
 			Status:             status,
 			GrossAmount:        gross,
 			TaxAmount:          tax,

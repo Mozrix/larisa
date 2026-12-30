@@ -153,6 +153,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Middleware(owner).
 		WithHead(head.Head{Title: "Larisa — Manajemen Kasir & Akses POS", TitleTemplate: "%s"})
 	secured.Post("/kasir", cashiers.StorePage).Middleware(owner)
+	secured.Put("/kasir/meja", settings.UpdateTablesPage).Middleware(owner)
 	secured.Put("/kasir/{id}", cashiers.UpdatePage).Middleware(owner)
 	secured.Delete("/kasir/{id}", cashiers.DestroyPage).Middleware(owner)
 	secured.Post("/kasir/terminal-token", cashiertokens.StorePage).Middleware(owner)
